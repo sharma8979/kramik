@@ -16,6 +16,7 @@ import {
   StatusBadge,
   useSetupSave,
 } from '@/components/provider/common';
+import { BranchNav } from '@/components/provider/branch-frame';
 import { People } from '@/components/provider/people';
 import { Services } from '@/components/provider/services';
 import { Team } from '@/components/provider/team';
@@ -178,9 +179,10 @@ function Setup() {
       >
         <ArrowLeft aria-hidden className="size-4" /> {b.businessName}
       </Link>
-      <h1 className="mt-1 mb-6 text-3xl font-medium tracking-tight">
+      <h1 className="mt-1 mb-4 text-3xl font-medium tracking-tight">
         {b.details.name} <StatusBadge status={b.businessStatus} />
       </h1>
+      <BranchNav id={id} className="mb-6" />
       <div className="gap-10 md:flex">
         <SideNav
           label={t('setup')}

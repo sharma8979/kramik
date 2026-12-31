@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError, notFound, Prisma, type Db } from '@kramik/server';
+import { AppError, notFound, Prisma, publicWait, type Config, type Db } from '@kramik/server';
 import type {
   BusinessDetail,
   DirectoryQuery,
@@ -9,8 +9,8 @@ import type {
   PolicyRules,
   WeeklyHours,
 } from '@kramik/shared';
-import { DAYS } from '@kramik/shared';
-import { DB } from '../../common/tokens';
+import { DAYS, SOON_MINUTES, TRAVEL } from '@kramik/shared';
+import { CONFIG, DB } from '../../common/tokens';
 import { serviceViews } from '../provider/service-view';
 
 const { sql, empty } = Prisma;
@@ -39,6 +39,8 @@ interface Row {
   rating: number | null;
   review_count: number;
   photo_id: string | null;
+  wait: Parameters<typeof publicWait>[0];
+  now: Date;
   /** Sort key as text: the driver rounds floats, which would break paging. */
   k: string;
 }
@@ -64,19 +66,31 @@ const like = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 
 @Injectable()
 export class DirectoryService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: Config,
+  ) {}
 
   /**
    * One row per business, using its nearest matching branch. Keyset pagination on (sort_key, id).
    * "best": distance in km, minus up to 2.5 for rating (3+ reviews only), plus 3 if closed now, plus 2 when the
    * search words are not in the business name. No paid placement.
+   * "wait" and "fastest" put shops without a running queue last instead of assuming they are free.
+   * "fastest" is the later of arriving and being served, plus the service itself.
    */
   async search(q: DirectoryQuery, only?: Prisma.Sql): Promise<Page<ListingView>> {
     const point =
       q.lat === undefined ? null : sql`ST_SetSRID(ST_MakePoint(${q.lng}, ${q.lat}), 4326)::geography`;
     const term = q.q ? like(q.q) : null;
     const nameMiss = term ? sql`CASE WHEN name ILIKE ${term} THEN 0 ELSE 2 END` : sql`0`;
+    const unknown = sql`1e9::float8`;
+    // GREATEST ignores NULL, so an unknown wait has to be kept apart or it would look like no wait at all.
+    const waitMinutes = sql`CASE WHEN wait IS NOT NULL
+      THEN GREATEST(0, EXTRACT(EPOCH FROM (wait ->> 'start')::timestamptz - now()) / 60) END`;
+    const travelMinutes = sql`COALESCE(distance_m, 0) * ${TRAVEL.detour}::float8 / ${TRAVEL.metresPerMinute}::float8`;
     const key = {
+      wait: sql`COALESCE(${waitMinutes}, ${unknown})`,
+      fastest: sql`COALESCE(GREATEST(${travelMinutes}, ${waitMinutes}) + (wait ->> 'durationMin')::float8, ${unknown})`,
       best: sql`COALESCE(distance_m, 0) / 1000 - CASE WHEN review_count >= 3 THEN rating / 2 ELSE 0 END
         + CASE WHEN open_now THEN 0 ELSE 3 END + ${nameMiss}`,
       nearest: sql`distance_m`,
@@ -92,7 +106,9 @@ export class DirectoryService {
       q.category && sql`(c.slug = ${q.category} OR pc.slug = ${q.category})`,
       q.openNow && sql`branch_open_at(br.id, now())`,
       q.accessibility && sql`${q.accessibility} = ANY (br.accessibility)`,
-      q.mode && sql`pol.rules -> 'bookingModes' ? ${q.mode}`,
+      q.mode && sql`${q.mode} = ANY (branch_modes(br.id))`,
+      q.availableNow &&
+        sql`(live.wait ->> 'start')::timestamptz <= now() + make_interval(mins => ${SOON_MINUTES}::int)`,
       q.maxPriceMinor !== undefined && sql`price.low <= ${q.maxPriceMinor}`,
       q.minRating !== undefined && sql`rev.rating >= ${q.minRating}`,
       term &&
@@ -110,13 +126,13 @@ export class DirectoryService {
           ${point ? sql`ST_Distance(br.location, ${point})` : sql`NULL::float8`} distance_m,
           branch_open_at(br.id, now()) open_now,
           br.opening_rules -> to_char(now() AT TIME ZONE br.timezone, 'dy') today,
-          price.low price_from, team.n team_count, pol.rules -> 'bookingModes' modes,
+          price.low price_from, team.n team_count, branch_modes(br.id) modes, live.wait, now() now,
           rev.rating, rev.n review_count, photo.id photo_id
         FROM businesses b
         JOIN categories c ON c.id = b.category_id
         LEFT JOIN categories pc ON pc.id = c.parent_id
         JOIN branches br ON br.business_id = b.id
-        LEFT JOIN policy_versions pol ON pol.id = effective_policy_id(br.id)
+        CROSS JOIN LATERAL (SELECT branch_wait(br.id, ${this.config.QUEUE_STALE_AFTER_SECONDS}::int) wait) live
         CROSS JOIN LATERAL (
           SELECT min(CASE v.pricing_mode WHEN 'RANGE' THEN v.min_price_minor WHEN 'FIXED' THEN v.price_minor END) low
           FROM services s JOIN service_versions v ON v.service_id = s.id AND v.active
@@ -155,7 +171,7 @@ export class DirectoryService {
         modes: r.modes ?? [],
         rating: { average: r.rating === null ? null : Math.round(r.rating * 10) / 10, count: r.review_count },
         photoId: r.photo_id,
-        wait: null,
+        wait: publicWait(r.wait, r, this.config.QUEUE_STALE_AFTER_SECONDS),
       })),
     };
   }
@@ -172,6 +188,14 @@ export class DirectoryService {
       GROUP BY br.locality, br.city ORDER BY br.locality LIMIT 30`;
   }
 
+  /** One branch, in the same shape as the business page. */
+  async branch(branchId: string): Promise<BusinessDetail> {
+    const found = await this.db.branch.findUnique({ where: { id: branchId }, select: { businessId: true } });
+    const all = found && (await this.detail(found.businessId));
+    const branches = all?.branches.filter((b) => b.id === branchId);
+    if (!all || !branches?.length) throw notFound('Branch');
+    return { ...all, branches };
+  }
   async detail(id: string): Promise<BusinessDetail> {
     const b = await this.db.business.findFirst({
       where: { id, verificationStatus: 'VERIFIED', category: { status: { not: 'DISABLED' } } },
@@ -187,7 +211,11 @@ export class DirectoryService {
               include: { serviceVersions: { where: { active: true } } },
               orderBy: { createdAt: 'asc' },
             },
-            staff: { where: { status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } },
+            staff: {
+              where: { status: 'ACTIVE' },
+              orderBy: { createdAt: 'asc' },
+              include: { resource: { include: { resourceServices: true } } },
+            },
             availabilityExceptions: {
               where: {
                 resourceId: null,
@@ -202,9 +230,21 @@ export class DirectoryService {
     });
     if (!b?.branchs.length) throw notFound('Business');
     const [extra, rating] = await Promise.all([
-      this.db.$queryRaw<{ id: string; lat: number; lng: number; open: boolean; rules: PolicyRules }[]>`
+      this.db.$queryRaw<
+        {
+          id: string;
+          lat: number;
+          lng: number;
+          open: boolean;
+          rules: PolicyRules;
+          modes: PolicyRules['bookingModes'];
+          wait: Row['wait'];
+          now: Date;
+        }[]
+      >`
         SELECT br.id, ST_Y(br.location::geometry) lat, ST_X(br.location::geometry) lng,
-          branch_open_at(br.id, now()) open, pol.rules
+          branch_open_at(br.id, now()) open, pol.rules, branch_modes(br.id) modes,
+          branch_wait(br.id, ${this.config.QUEUE_STALE_AFTER_SECONDS}::int) wait, now() now
         FROM branches br JOIN policy_versions pol ON pol.id = effective_policy_id(br.id)
         WHERE br.business_id = ${id}::uuid`,
       this.db.review.aggregate({
@@ -232,7 +272,7 @@ export class DirectoryService {
       photos: b.businessPhotos.map((p) => ({ id: p.id, alt: p.alt })),
       branches: b.branchs.map((br) => {
         const x = extra.find((e) => e.id === br.id)!;
-        const { bookingModes, graceMinutes, cancellation } = x.rules;
+        const { graceMinutes, cancellation } = x.rules;
         return {
           id: br.id,
           name: br.name,
@@ -254,9 +294,19 @@ export class DirectoryService {
             endAt: c.endAt.toISOString(),
           })),
           services: serviceViews(br.services),
-          team: br.staff.map((s) => ({ id: s.id, name: s.displayName, specialty: s.specialty })),
-          policy: { bookingModes, graceMinutes, cancellation },
-          wait: null,
+          team: br.staff.map((s) => ({
+            id: s.id,
+            name: s.displayName,
+            specialty: s.specialty,
+            serviceIds:
+              s.resource?.status === 'ACTIVE' ? s.resource.resourceServices.map((x) => x.serviceId) : [],
+          })),
+          policy: { bookingModes: x.modes, graceMinutes, cancellation },
+          wait: publicWait(
+            x.wait,
+            { now: x.now, availability: br.availability },
+            this.config.QUEUE_STALE_AFTER_SECONDS,
+          ),
         };
       }),
     };

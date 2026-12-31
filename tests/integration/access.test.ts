@@ -10,7 +10,7 @@ beforeAll(async () => {
   await redis.connect();
   api = await startApi();
   for (const [k, phone] of Object.entries(DEMO_USERS)) await (as[k] = api.client()).signIn(phone, redis);
-}, 30_000); // starts the API and signs users in; 5 s is too tight on a busy machine
+});
 afterAll(async () => {
   await api.app.close();
   await db.$disconnect();
@@ -34,6 +34,11 @@ it('every route is authenticated unless on the public allow-list', async () => {
     '/businesses/{id}/reviews',
     '/localities',
     '/photos/{id}',
+    '/branches/{id}',
+    '/branches/{id}/availability',
+    '/guest-sessions',
+    '/guest-sessions/current',
+    '/shared/{token}',
     '/health/live',
     '/health/ready',
   ];

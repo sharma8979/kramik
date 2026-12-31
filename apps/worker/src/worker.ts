@@ -5,9 +5,15 @@ import {
   createRedis,
   dispatchOutbox,
   type Config,
+  type Db,
+  type Logger,
+  type Redis,
   type Tx,
 } from '@kramik/server';
 import { Queue, Worker } from 'bullmq';
+
+/** Snapshots explain recent estimates; bookings and events are the lasting record. */
+const SNAPSHOT_DAYS = 2;
 
 export interface EventJob {
   eventId: string;
@@ -15,19 +21,34 @@ export interface EventJob {
   aggregateType: string;
   aggregateId: string;
   branchId: string | null;
+  version: number;
+  createdAt: string;
   payload: unknown;
 }
-/** Database effect of an event; runs once per event id. Queue recalculation and reminders plug in here (M2/M3). */
+/** Database effect of an event; runs once per event id. */
 export type Consumer = {
   name: string;
   handles: (type: string) => boolean;
   effect: (tx: Tx, job: EventJob) => Promise<void>;
 };
 
-export async function startWorker(config: Config, consumers: Consumer[] = [], queueName = 'domain-events') {
+export interface WorkerOptions {
+  queueName?: string;
+  /** Extra periodic work, run every QUEUE_SWEEP_SECONDS and never twice at once in this process. */
+  periodic?: (db: Db, config: Config, log: Logger) => Promise<void>;
+  /** Limits this worker to some aggregate types. Tests use it to stay out of each other's way. */
+  only?: string[];
+}
+/** `makeConsumers` receives the worker's Redis connection. */
+export async function startWorker(
+  config: Config,
+  makeConsumers: Consumer[] | ((redis: Redis) => Consumer[]) = [],
+  { queueName = 'domain-events', periodic, only }: WorkerOptions = {},
+) {
   const db = createDb(config.DATABASE_URL);
   const log = createLogger('worker', config.LOG_LEVEL);
   const producer = createRedis(config.REDIS_URL, true);
+  const consumers = typeof makeConsumers === 'function' ? makeConsumers(producer) : makeConsumers;
   const blocking = createRedis(config.REDIS_URL, true);
   for (const r of [producer, blocking])
     r.on('error', (e: Error) => log.warn({ err: e.message }, 'redis error'));
@@ -65,6 +86,8 @@ export async function startWorker(config: Config, consumers: Consumer[] = [], qu
                 aggregateType: e.aggregateType,
                 aggregateId: e.aggregateId,
                 branchId: e.branchId,
+                version: e.version,
+                createdAt: e.createdAt.toISOString(),
                 payload: e.payload,
               },
               // jobId dedupes a re-dispatch after a crash; exhausted jobs stay in the failed set as the dead-letter queue.
@@ -77,11 +100,14 @@ export async function startWorker(config: Config, consumers: Consumer[] = [], qu
               },
             );
           },
-          { maxAttempts: config.OUTBOX_MAX_ATTEMPTS },
+          { maxAttempts: config.OUTBOX_MAX_ATTEMPTS, only },
         ));
         if (Date.now() - lastSweep > 60_000) {
           lastSweep = Date.now();
           await db.idempotencyKey.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+          await db.queueSnapshot.deleteMany({
+            where: { calculatedAt: { lt: new Date(Date.now() - SNAPSHOT_DAYS * 86_400_000) } },
+          });
         }
       } catch (e) {
         log.error({ err: e instanceof Error ? e.message : 'unknown' }, 'outbox dispatch failed');
@@ -89,12 +115,21 @@ export async function startWorker(config: Config, consumers: Consumer[] = [], qu
       if (!delivered) await new Promise((r) => setTimeout(r, config.OUTBOX_POLL_MS));
     }
   })();
+  const chores = (async () => {
+    while (periodic && !stopping) {
+      await periodic(db, config, log).catch((e: unknown) =>
+        log.error({ err: e instanceof Error ? e.message : 'unknown' }, 'periodic work failed'),
+      );
+      for (let i = 0; i < config.QUEUE_SWEEP_SECONDS * 4 && !stopping; i++)
+        await new Promise((r) => setTimeout(r, 250));
+    }
+  })();
   log.info({ consumers: consumers.map((c) => c.name) }, 'worker started');
   return {
     queue,
     async stop() {
       stopping = true;
-      await loop;
+      await Promise.all([loop, chores]);
       await worker.close();
       await queue.close();
       producer.disconnect();
@@ -103,3 +138,4 @@ export async function startWorker(config: Config, consumers: Consumer[] = [], qu
     },
   };
 }
+export * from './consumers';

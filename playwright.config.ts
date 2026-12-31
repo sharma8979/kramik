@@ -11,7 +11,13 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   forbidOnly: !!process.env.CI,
   reporter: [['list'], ['html', { open: 'never' }]],
-  use: { baseURL: 'http://localhost:3100', channel: 'chrome', trace: 'retain-on-failure' },
+  // Without a limit, one wrong selector waits for the whole test timeout.
+  use: {
+    baseURL: 'http://localhost:3100',
+    channel: 'chrome',
+    trace: 'retain-on-failure',
+    actionTimeout: 15_000,
+  },
   webServer: [
     {
       command: 'node --import tsx tests/e2e/serve-api.ts',

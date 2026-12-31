@@ -24,6 +24,16 @@ function List() {
   if (!mine.data || !all.data) return <Skeleton />;
   // Branches where this person works but does not own the business.
   const staffed = all.data.filter((b) => !mine.data.some((m) => m.id === b.businessId));
+  const queueLink = (b: ProviderBranchView) => (
+    <Link
+      key={b.id}
+      href={`/provider/branches/${b.id}/queue`}
+      className={buttonClass()}
+      aria-label={`${t('openQueue')}: ${b.businessName}, ${b.name}`}
+    >
+      {t('openQueue')}
+    </Link>
+  );
   const maySetUp = (b: ProviderBranchView) =>
     me.data?.memberships.some(
       (m) =>
@@ -47,6 +57,10 @@ function List() {
                 {b.branches.map((x) => `${x.name}, ${x.locality}`).join('; ')}
               </p>
             </div>
+            {/* With several branches, each has its own button on the business page. */}
+            {b.status === 'VERIFIED' &&
+              b.branches.length === 1 &&
+              all.data.filter((x) => x.businessId === b.id && x.active).map(queueLink)}
             <Link
               href={`/provider/businesses/${b.id}`}
               className={buttonClass('secondary')}
@@ -66,6 +80,7 @@ function List() {
                 {b.name}, {b.locality}, {b.city}
               </p>
             </div>
+            {b.active && queueLink(b)}
             {maySetUp(b) && (
               <Link
                 href={`/provider/branches/${b.id}`}

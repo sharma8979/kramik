@@ -16,7 +16,7 @@ import {
 } from '@kramik/server';
 import type { Redis } from '@kramik/server';
 import { CONFIG, DB, REDIS, SMS } from '../../common/tokens';
-import type { Principal } from '../../common/http';
+import type { Guest, Principal } from '../../common/http';
 
 export interface Tokens {
   access: string;
@@ -25,6 +25,9 @@ export interface Tokens {
 }
 /** Two tabs may refresh together; only reuse after this window is treated as token theft. */
 const ROTATION_GRACE_MS = 20_000;
+/** Long enough to follow an appointment booked a month ahead. */
+export const GUEST_TTL_DAYS = 31;
+type Purpose = 'LOGIN' | 'GUEST';
 const badOtp = () => new AppError('OTP_INVALID', 'That code is incorrect or has expired');
 const expired = () => new AppError('SESSION_EXPIRED', 'Your session has ended. Please sign in again.');
 
@@ -38,7 +41,7 @@ export class AuthService {
   ) {}
 
   /** Behaves identically whether or not the number has an account. */
-  async requestOtp(phone: string, ip: string) {
+  async requestOtp(phone: string, ip: string, purpose: Purpose = 'LOGIN') {
     const c = this.config;
     await rateLimit(this.redis, `otp:ip:${ip}`, c.OTP_MAX_PER_IP_HOUR, 3600);
     await rateLimit(this.redis, `otp:resend:${phone}`, 1, c.OTP_RESEND_SECONDS);
@@ -47,13 +50,14 @@ export class AuthService {
     const now = new Date();
     const challenge = await withTx(this.db, async (tx) => {
       await tx.otpChallenge.updateMany({
-        where: { phone, purpose: 'LOGIN', consumedAt: null, invalidatedAt: null },
+        where: { phone, purpose, consumedAt: null, invalidatedAt: null },
         data: { invalidatedAt: now },
       });
       return tx.otpChallenge.create({
         data: {
           phone,
-          codeDigest: keyedDigest(c.OTP_SECRET, 'login', phone, code),
+          purpose,
+          codeDigest: this.codeDigest(purpose, phone, code),
           maxAttempts: c.OTP_MAX_ATTEMPTS,
           expiresAt: new Date(now.getTime() + c.OTP_TTL_SECONDS * 1000),
         },
@@ -67,25 +71,73 @@ export class AuthService {
     };
   }
 
-  async verifyOtp(challengeId: string, code: string, ip: string, userAgent?: string): Promise<Tokens> {
+  private codeDigest(purpose: Purpose, phone: string, code: string) {
+    return keyedDigest(this.config.OTP_SECRET, purpose.toLowerCase(), phone, code);
+  }
+
+  /** Returns the verified phone. The code can still be consumed only once, by the caller's transaction. */
+  private async checkCode(challengeId: string, code: string, ip: string, purpose: Purpose): Promise<string> {
     await rateLimit(this.redis, `otpv:ip:${ip}`, this.config.OTP_MAX_PER_IP_HOUR * 5, 3600);
     // Spend an attempt atomically and commit it before comparing, so parallel guesses cannot exceed the limit.
     const [row] = await this.db.$queryRaw<{ phone: string; code_digest: string }[]>`
       UPDATE otp_challenges SET attempts = attempts + 1
-      WHERE id = ${challengeId}::uuid AND attempts < max_attempts AND consumed_at IS NULL
+      WHERE id = ${challengeId}::uuid AND purpose = ${purpose}::"OtpPurpose" AND attempts < max_attempts AND consumed_at IS NULL
         AND invalidated_at IS NULL AND expires_at > now()
       RETURNING phone, code_digest`;
-    if (!row || !safeEqual(row.code_digest, keyedDigest(this.config.OTP_SECRET, 'login', row.phone, code)))
-      throw badOtp();
-    return withTx(this.db, async (tx) => {
-      const consumed = await tx.otpChallenge.updateMany({
-        where: { id: challengeId, consumedAt: null },
-        data: { consumedAt: new Date() },
+    if (!row || !safeEqual(row.code_digest, this.codeDigest(purpose, row.phone, code))) throw badOtp();
+    return row.phone;
+  }
+  private async consume(tx: Tx, challengeId: string) {
+    const consumed = await tx.otpChallenge.updateMany({
+      where: { id: challengeId, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (!consumed.count) throw badOtp();
+  }
+
+  /** Opens a guest session: enough to book and manage bookings made with this phone, and nothing else. */
+  async startGuest(challengeId: string, code: string, ip: string) {
+    const phone = await this.checkCode(challengeId, code, ip, 'GUEST');
+    const token = randomToken();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + GUEST_TTL_DAYS * 86_400_000);
+    await withTx(this.db, async (tx) => {
+      await this.consume(tx, challengeId);
+      const g = await tx.guestSession.create({
+        data: { verifiedPhone: phone, tokenDigest: digest(token), verifiedAt: now, expiresAt },
       });
-      if (!consumed.count) throw badOtp();
+      await audit(tx, {
+        actorId: null,
+        action: 'guest.verified',
+        targetType: 'guest_session',
+        targetId: g.id,
+      });
+    });
+    return { token, phone, expiresAt };
+  }
+  async findGuest(token: string) {
+    const g = await this.db.guestSession.findUnique({ where: { tokenDigest: digest(token) } });
+    return g && !g.revokedAt && g.expiresAt > new Date() ? g : null;
+  }
+  async authenticateGuest(token: string): Promise<Guest> {
+    const g = await this.findGuest(token);
+    if (!g) throw new AppError('UNAUTHENTICATED', 'Please verify your phone number again');
+    return { guestId: g.id, phone: g.verifiedPhone };
+  }
+  async endGuest(token: string) {
+    await this.db.guestSession.updateMany({
+      where: { tokenDigest: digest(token), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async verifyOtp(challengeId: string, code: string, ip: string, userAgent?: string): Promise<Tokens> {
+    const phone = await this.checkCode(challengeId, code, ip, 'LOGIN');
+    return withTx(this.db, async (tx) => {
+      await this.consume(tx, challengeId);
       const user = await tx.user.upsert({
-        where: { phone: row.phone },
-        create: { phone: row.phone },
+        where: { phone },
+        create: { phone },
         update: {},
       });
       if (user.status !== 'ACTIVE')

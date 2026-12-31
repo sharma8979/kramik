@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, use, useState, type ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
-import { dictionaries, hindiErrors, type Key, type Lang } from '@/lib/i18n';
+import { dictionaries, hindiErrors, hindiMessage, type Key, type Lang } from '@/lib/i18n';
 
 const LangContext = createContext<Lang>('en');
 export function useT() {
@@ -11,7 +11,7 @@ export function useT() {
     Object.entries(vars).reduce((s, [n, v]) => s.replace(`{${n}}`, String(v)), dictionaries[lang][k]);
   const err = (e: unknown) =>
     e instanceof ApiError && e.message
-      ? (lang === 'hi' && hindiErrors[e.body.code ?? '']) || e.message
+      ? (lang === 'hi' && (hindiMessage(e.message) ?? hindiErrors[e.body.code ?? ''])) || e.message
       : t('networkError');
   return { t, lang, err };
 }

@@ -26,4 +26,38 @@ export const EVIDENCE_KINDS = [
   'PROFESSIONAL_REGISTRATION',
 ] as const;
 export const CATEGORY_STATUSES = ['ENABLED', 'PILOT_DISABLED', 'DISABLED'] as const;
-export const SORTS = ['best', 'nearest', 'price', 'rating', 'name'] as const;
+export const SORTS = ['best', 'nearest', 'wait', 'fastest', 'price', 'rating', 'name'] as const;
+/**
+ * Assumed door-to-door speed for comparing shops: 18 km/h over 1.3 times the straight line. It is a rough guide for
+ * city trips, shown as "about", and never used to decide when someone is called.
+ */
+export const TRAVEL = { metresPerMinute: 300, detour: 1.3 } as const;
+/** "Available now": someone could start within this many minutes. */
+export const SOON_MINUTES = 10;
+/** What a booking itself can be. HYBRID is only a shop setting that allows both. */
+export const BOOKABLE_MODES = ['LIVE_QUEUE', 'FIXED'] as const;
+export const BOOKING_STATUSES = [
+  'SCHEDULED',
+  'WAITING',
+  'CALLED',
+  'IN_SERVICE',
+  'COMPLETED',
+  'CANCELLED',
+  'NO_SHOW',
+] as const;
+export const BOOKING_SOURCES = ['ONLINE', 'GUEST', 'QR', 'WALK_IN'] as const;
+export const CONFIDENCES = ['LIVE', 'LIMITED', 'STALE'] as const;
+/** Why a way to book is closed right now. */
+export const CLOSED_REASONS = [
+  'NOT_LISTED',
+  'CATEGORY_CLOSED',
+  'MODE_NOT_OFFERED',
+  'PAUSED',
+  'FULL',
+  'CLOSED',
+  'NOT_OPERATING',
+  'NO_QUALIFIED_RESOURCE',
+  'NO_FEASIBLE_SLOT',
+] as const;
+export const DEFER_MINUTES = [10, 20, 30, 45, 60, 90] as const;
+export const RELATIONSHIPS = ['PARENT', 'CHILD', 'PARTNER', 'RELATIVE', 'FRIEND', 'OTHER'] as const;

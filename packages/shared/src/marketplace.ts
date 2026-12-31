@@ -69,6 +69,8 @@ export const directoryQuery = z
     lng: longitude.optional(),
     radiusKm: z.coerce.number().min(0.5).max(50).default(10),
     openNow: flag.default(false),
+    /** A running queue says someone could start within ten minutes. */
+    availableNow: flag.default(false),
     maxPriceMinor: z.coerce.number().int().min(0).optional(),
     minRating: z.coerce.number().min(1).max(5).optional(),
     mode: bookingMode.optional(),
@@ -81,13 +83,27 @@ export const directoryQuery = z
     path: ['lat'],
     message: 'Send lat and lng together',
   })
-  .refine((v) => v.sort !== 'nearest' || v.lat !== undefined, {
+  .refine((v) => (v.sort !== 'nearest' && v.sort !== 'fastest') || v.lat !== undefined, {
     path: ['sort'],
-    message: 'Choose a location to sort by distance',
+    message: 'Choose a location to sort this way',
   });
 export type DirectoryQuery = z.output<typeof directoryQuery>;
 
 const ratingSummary = z.object({ average: z.number().nullable(), count: z.number().int() });
+/** The soonest a new customer could be served, taken from a queue that staff are running. */
+export const waitView = z.object({
+  start: z.iso.datetime(),
+  low: z.iso.datetime(),
+  high: z.iso.datetime(),
+  /** Minutes from now by the server's clock, so a wrong clock on the phone cannot change them. */
+  fromMin: z.number().int(),
+  toMin: z.number().int(),
+  /** Length of the service this estimate is for. */
+  durationMin: z.number().int(),
+  confidence: z.enum(['LIVE', 'LIMITED']),
+  asOf: z.iso.datetime(),
+});
+export type WaitView = z.infer<typeof waitView>;
 export const listingView = z.object({
   id: uuid,
   name: z.string(),
@@ -113,8 +129,8 @@ export const listingView = z.object({
   modes: z.array(bookingMode),
   rating: ratingSummary,
   photoId: uuid.nullable(),
-  /** Null until a live queue supports an estimate. Never a guess. */
-  wait: z.null(),
+  /** Null unless a running queue supports an estimate. Never a guess. */
+  wait: waitView.nullable(),
 });
 export type ListingView = z.infer<typeof listingView>;
 export const page = <T extends z.ZodType>(item: T) =>
@@ -217,9 +233,17 @@ export const businessDetail = z.object({
       openingRules: weeklyHours,
       closures: z.array(z.object({ startAt: z.iso.datetime(), endAt: z.iso.datetime() })),
       services: z.array(serviceView),
-      team: z.array(z.object({ id: uuid, name: z.string(), specialty: z.string().nullable() })),
+      team: z.array(
+        z.object({
+          id: uuid,
+          name: z.string(),
+          specialty: z.string().nullable(),
+          /** What this person can do, so customers are offered only suitable people. */
+          serviceIds: z.array(uuid),
+        }),
+      ),
       policy: policyRules.pick({ bookingModes: true, graceMinutes: true, cancellation: true }),
-      wait: z.null(),
+      wait: waitView.nullable(),
     }),
   ),
 });

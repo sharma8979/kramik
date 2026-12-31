@@ -20,6 +20,8 @@ export interface PlannerResource {
   windows: readonly Interval[];
   /** Active services, protected appointments and unexpired holds, each listed exactly once. */
   busy: readonly Busy[];
+  /** False while paused: accepted appointments stay, nobody new is planned here. */
+  accepting?: boolean;
 }
 export interface PlannerRequest {
   id: string;
@@ -34,12 +36,16 @@ export interface PlannerRequest {
   requiredTypes: readonly string[];
   preferredResourceId?: string | null;
   notBefore?: number;
+  /** Resources already reserved for an accepted appointment. It is placed on exactly these, ahead of flexible work. */
+  pinned?: readonly string[];
 }
 export interface PlannerInput {
   now: number;
   bufferMs: number;
   resources: readonly PlannerResource[];
   requests: readonly PlannerRequest[];
+  /** "What if this joined now?" Each is placed last and on its own, so it never affects anyone. */
+  probes?: readonly PlannerRequest[];
 }
 export type Unavailable = 'NO_QUALIFIED_RESOURCE' | 'NO_FEASIBLE_SLOT';
 export type Assignment =
@@ -51,7 +57,7 @@ export type Assignment =
       end: number;
       startLow: number;
       startHigh: number;
-      /** 1-based place among requests competing for at least one common resource. */
+      /** 1 + how many people sharing a possible resource are expected to be served first. */
       position: number;
     }
   | { id: string; feasible: false; reason: Unavailable };
@@ -65,9 +71,12 @@ interface Slot {
 
 const byStart = (a: Interval, b: Interval) => a.start - b.start;
 
+/** Accepted appointments by time, then flexible requests by priority and join order. */
 export function orderRequests(requests: readonly PlannerRequest[]): PlannerRequest[] {
   return [...requests].sort(
     (a, b) =>
+      Number(!a.pinned) - Number(!b.pinned) ||
+      (a.pinned ? (a.notBefore ?? 0) - (b.notBefore ?? 0) : 0) ||
       (b.priority ?? 0) - (a.priority ?? 0) ||
       a.orderKey - b.orderKey ||
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
@@ -79,6 +88,7 @@ export function eligibleResources(
   request: PlannerRequest,
   resources: readonly PlannerResource[],
 ): PlannerResource[][] {
+  if (request.pinned) return request.pinned.map((id) => resources.filter((r) => r.id === id));
   const preferred = request.preferredResourceId
     ? resources.find((r) => r.id === request.preferredResourceId)
     : undefined;
@@ -87,20 +97,24 @@ export function eligibleResources(
     resources.filter(
       (r) =>
         r.type === type &&
+        r.accepting !== false &&
         (preferred?.type !== type || r.id === preferred.id) &&
         (r.serviceIds === null || request.serviceIds.every((s) => r.serviceIds!.includes(s))),
     ),
   );
 }
 
-function combinations(groups: PlannerResource[][]): PlannerResource[][] {
+export function combinations(groups: PlannerResource[][]): PlannerResource[][] {
   return groups.reduce<PlannerResource[][]>(
     (acc, group) => acc.flatMap((c) => group.filter((r) => !c.includes(r)).map((r) => [...c, r])),
     [[]],
   );
 }
 
-/** Earliest start at which every resource is on shift and free for the whole duration, respecting buffers. */
+/**
+ * Earliest start at which every resource is on shift and free for the whole duration, respecting buffers.
+ * Windows and busy times must be sorted by start.
+ */
 export function earliestCommonStart(
   calendars: readonly { windows: readonly Interval[]; busy: readonly Interval[] }[],
   from: number,
@@ -111,10 +125,10 @@ export function earliestCommonStart(
   for (;;) {
     let next = t;
     for (const c of calendars) {
-      const window = [...c.windows].sort(byStart).find((w) => Math.max(w.start, next) + durationMs <= w.end);
+      const window = c.windows.find((w) => Math.max(w.start, next) + durationMs <= w.end);
       if (!window) return null;
       next = Math.max(next, window.start);
-      for (const b of [...c.busy].sort(byStart)) {
+      for (const b of c.busy) {
         if (next < b.end + bufferMs && next + durationMs + bufferMs > b.start) next = b.end + bufferMs;
       }
     }
@@ -125,23 +139,27 @@ export function earliestCommonStart(
 
 function simulate(
   input: PlannerInput,
-  ordered: PlannerRequest[],
+  ordered: readonly PlannerRequest[],
+  probes: readonly PlannerRequest[],
   scenario: Scenario,
 ): Map<string, Slot | null> {
   const calendars = new Map(
     input.resources.map((r) => [
       r.id,
       {
-        windows: r.windows,
-        busy: r.busy.map((b) => ({
-          start: b.start,
-          end: scenario === 'low' ? (b.endLow ?? b.end) : scenario === 'high' ? (b.endHigh ?? b.end) : b.end,
-        })) as Interval[],
+        windows: [...r.windows].sort(byStart),
+        busy: r.busy
+          .map((b): Interval => ({
+            start: b.start,
+            end:
+              scenario === 'low' ? (b.endLow ?? b.end) : scenario === 'high' ? (b.endHigh ?? b.end) : b.end,
+          }))
+          .sort(byStart),
       },
     ]),
   );
   const out = new Map<string, Slot | null>();
-  for (const req of ordered) {
+  for (const req of [...ordered, ...probes]) {
     const duration =
       scenario === 'low' ? req.durationLowMs : scenario === 'high' ? req.durationHighMs : req.durationMs;
     let best: Slot | null = null;
@@ -156,20 +174,27 @@ function simulate(
       if (start !== null && (!best || start < best.start))
         best = { start, end: start + duration, resourceIds: combo.map((r) => r.id) };
     }
-    if (best)
-      for (const id of best.resourceIds) calendars.get(id)!.busy.push({ start: best.start, end: best.end });
+    if (best && !probes.includes(req))
+      for (const id of best.resourceIds) {
+        const { busy } = calendars.get(id)!;
+        busy.push({ start: best.start, end: best.end });
+        busy.sort(byStart);
+      }
     out.set(req.id, best);
   }
   return out;
 }
 
+/** Assignments for the requests, in planning order, followed by the probes. */
 export function planQueue(input: PlannerInput): Assignment[] {
   const ordered = orderRequests(input.requests);
-  const expected = simulate(input, ordered, 'expected');
-  const low = simulate(input, ordered, 'low');
-  const high = simulate(input, ordered, 'high');
+  const probes = input.probes ?? [];
+  const all = [...ordered, ...probes];
+  const [expected, low, high] = (['expected', 'low', 'high'] as const).map((s) =>
+    simulate(input, ordered, probes, s),
+  ) as [Map<string, Slot | null>, Map<string, Slot | null>, Map<string, Slot | null>];
   const lanes = new Map(
-    ordered.map((r) => [
+    all.map((r) => [
       r.id,
       new Set(
         eligibleResources(r, input.resources)
@@ -178,7 +203,7 @@ export function planQueue(input: PlannerInput): Assignment[] {
       ),
     ]),
   );
-  return ordered.map((req, index) => {
+  return all.map((req, index) => {
     const slot = expected.get(req.id);
     if (!slot) {
       const qualified = eligibleResources(req, input.resources).every((g) => g.length > 0);
@@ -189,9 +214,12 @@ export function planQueue(input: PlannerInput): Assignment[] {
       };
     }
     const mine = lanes.get(req.id)!;
-    const ahead = ordered
-      .slice(0, index)
-      .filter((o) => expected.get(o.id) && [...lanes.get(o.id)!].some((x) => mine.has(x))).length;
+    // An appointment later today is not "ahead", and neither is a short job that only fills a gap.
+    const ahead = ordered.filter((o, i) => {
+      const other = expected.get(o.id);
+      if (!other || o.id === req.id || ![...lanes.get(o.id)!].some((x) => mine.has(x))) return false;
+      return o.pinned || req.pinned ? other.start < slot.start : i < index && other.start <= slot.start;
+    }).length;
     return {
       id: req.id,
       feasible: true,

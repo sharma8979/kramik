@@ -43,6 +43,22 @@ const code = async (p: Promise<unknown>) =>
     ),
   );
 
+it('undoes a change that takes too long, and says so', async () => {
+  const name = `slow ${randomUUID()}`;
+  await expect(
+    withTx(
+      db,
+      async (tx) => {
+        await tx.resource.create({ data: { branchId, type: 'CHAIR', name } });
+        await new Promise((r) => setTimeout(r, 400));
+        await tx.resource.count();
+      },
+      { timeoutMs: 200 },
+    ),
+  ).rejects.toMatchObject({ code: 'UNAVAILABLE', status: 503 });
+  expect(await db.resource.count({ where: { name } })).toBe(0);
+});
+
 describe('capacity constraint', () => {
   it('20 concurrent overlapping reservations on one resource yield exactly one', async () => {
     const r = await chair();
@@ -199,7 +215,7 @@ describe('outbox', () => {
         async () => {
           throw new Error('down');
         },
-        { maxAttempts: 2 },
+        { maxAttempts: 2, only: ['test'] },
       );
     }
     expect(await db.outboxEvent.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
@@ -220,7 +236,7 @@ describe('outbox', () => {
         async (e) => {
           seen.push(e.id);
         },
-        { maxAttempts: 3, batch: 10 },
+        { maxAttempts: 3, batch: 10, only: ['test'] },
       );
     await Promise.all([run(), run(), run(), run()]);
     await run();
@@ -249,9 +265,9 @@ describe('outbox', () => {
       handles: (x: string) => x === 't.restart',
       effect: async (_: unknown, j: EventJob) => void got.push(j),
     };
-    await (await startWorker(config, [consumer], name)).stop();
+    await (await startWorker(config, [consumer], { queueName: name, only: ['test'] })).stop();
     await withTx(db, (tx) => emit(tx, e));
-    const w = await startWorker(config, [consumer], name);
+    const w = await startWorker(config, [consumer], { queueName: name, only: ['test'] });
     for (let i = 0; i < 100 && !got.length; i++) await new Promise((r) => setTimeout(r, 50));
     await new Promise((r) => setTimeout(r, 300));
     await w.stop();

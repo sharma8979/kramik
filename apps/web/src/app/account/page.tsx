@@ -1,5 +1,5 @@
 'use client';
-import type { InvitationView, ListingView, Me, SessionView } from '@kramik/shared';
+import type { AttendeeView, InvitationView, ListingView, Me, SessionView } from '@kramik/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -153,6 +153,51 @@ function Invitations() {
     </section>
   );
 }
+function People() {
+  const { t, err } = useT();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['attendees'], queryFn: () => api<AttendeeView[]>('/me/attendees') });
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`/me/attendees/${id}`, 'DELETE'),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['attendees'] }),
+  });
+  return (
+    <section aria-labelledby="people">
+      <h2 id="people" className="mb-4 text-xl font-medium">
+        {t('people')}
+      </h2>
+      {remove.isError && <Alert>{err(remove.error)}</Alert>}
+      {q.isPending ? (
+        <Skeleton rows={1} />
+      ) : q.isError ? (
+        <Failure error={q.error} retry={() => void q.refetch()} />
+      ) : !q.data.length ? (
+        <p className="text-muted-strong">{t('noPeople')}</p>
+      ) : (
+        <ul className="divide-y divide-line border-y border-line">
+          {q.data.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+              <p className="mr-auto">
+                {p.name}{' '}
+                {p.relationship && (
+                  <span className="text-muted-strong">{t(`rel_${p.relationship}` as Key)}</span>
+                )}
+              </p>
+              <Button
+                variant="secondary"
+                aria-label={`${t('remove')}: ${p.name}`}
+                busy={remove.isPending && remove.variables === p.id}
+                onClick={() => remove.mutate(p.id)}
+              >
+                {t('remove')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 function SavedBusinesses() {
   const { t } = useT();
   const q = useQuery({ queryKey: ['favourites'], queryFn: () => api<ListingView[]>('/me/favourites') });
@@ -214,6 +259,7 @@ export default function AccountPage() {
         <>
           <Invitations />
           <Profile me={me.data} />
+          <People />
           <SavedBusinesses />
           <Devices />
         </>

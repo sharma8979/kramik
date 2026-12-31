@@ -3,7 +3,7 @@ import path from 'node:path';
 
 Object.assign(process.env, {
   APP_ENV: 'test',
-  LOG_LEVEL: 'silent',
+  LOG_LEVEL: process.env.TEST_LOG ?? 'silent',
   APP_URL: 'http://localhost:3100',
   CORS_ORIGINS: 'http://localhost:3100',
   TRUST_PROXY_HOPS: '1',

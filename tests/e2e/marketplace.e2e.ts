@@ -21,10 +21,10 @@ test('search, filter, open a business and come back', async ({ page }) => {
   await expect(card(page, 'Aarogya Family Clinic')).toHaveCount(0);
   await page.getByLabel('Price up to').selectOption('10000');
   await expect(page).toHaveURL(/category=salons&maxPriceMinor=10000/);
-  await card(page, 'Neem Street Salon').getByRole('link').click();
+  await card(page, 'Neem Street Salon').getByRole('link', { name: 'Neem Street Salon', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Neem Street Salon');
   await expect(page.getByText('This is a fictional demo business. It does not exist.')).toBeVisible();
-  await expect(page.getByText('Online booking is not open yet. Call or visit the business.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Book', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Services and prices' }).getByText('₹150')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Team' }).getByText('Farah')).toBeVisible();
   await page.goBack();
@@ -197,7 +197,7 @@ test('a business goes from registration on a phone to approval, listing and susp
   await expect(a.getByRole('heading', { level: 1 })).toContainText('Verified');
 
   await guest.goto(search);
-  await card(guest, name).getByRole('link').click();
+  await card(guest, name).getByRole('link', { name, exact: true }).click();
   await expect(guest.getByRole('region', { name: 'Services and prices' })).toContainText('₹250.50');
   const url = guest.url();
 
@@ -221,6 +221,8 @@ test('an invited receptionist accepts and gets only their role', async ({ browse
   const r = await as(browser, phone);
   await expect(r.getByText('Neem Street Salon invited you as Receptionist')).toBeVisible();
   await press(r, 'Accept');
+  // Leaving the page at once would cancel the request.
+  await expect(r.getByText('Neem Street Salon invited you as Receptionist')).toHaveCount(0);
   await r.goto('/provider');
   await expect(r.getByText('Neem Street Salon')).toBeVisible();
   await expect(r.getByRole('link', { name: /Set up/ })).toHaveCount(0);

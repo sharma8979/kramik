@@ -1,7 +1,7 @@
 'use client';
-import type { Me } from '@kramik/shared';
+import type { GuestView, Me } from '@kramik/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, ApiError } from './api';
 
 /** `null` = signed out. Errors stay errors so an outage is not mistaken for being signed out. */
@@ -15,6 +15,37 @@ export const useMe = () =>
       }),
     staleTime: 60_000,
   });
+/** A phone number confirmed in this browser without an account. `null` = none. */
+export const useGuest = (enabled = true) =>
+  useQuery({
+    queryKey: ['guest'],
+    queryFn: () => api<GuestView | null>('/guest-sessions/current'),
+    staleTime: 60_000,
+    enabled,
+  });
+/** Who can book in this browser: an account, a confirmed phone number, or nobody yet. */
+export function useParty() {
+  const me = useMe();
+  const guest = useGuest(me.data === null);
+  const error = me.error ?? guest.error;
+  return {
+    me: me.data ?? null,
+    guest: guest.data ?? null,
+    known: !!me.data || !!guest.data,
+    ready: me.data !== undefined && (me.data !== null || guest.data !== undefined),
+    error,
+    refetch: () => void (me.isError ? me : guest).refetch(),
+  };
+}
+/** The server's clock, ticking. Countdowns must not depend on the time set on the phone. */
+export function useServerNow(serverNow: string | undefined, receivedAt: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return serverNow ? Date.parse(serverNow) + Math.max(0, now - receivedAt) : now;
+}
 export const useOnline = () =>
   useSyncExternalStore(
     (cb) => {
@@ -31,10 +62,18 @@ export const useOnline = () =>
 
 /** Runs one write at a time and exposes field errors from the server, which is the authority. */
 export function useSave<Out>(onSaved?: (out: Out) => void) {
+  // The same request keeps its key until it succeeds, so trying again after a lost connection cannot do it twice.
+  const last = useRef({ request: '', key: '' });
   const m = useMutation({
-    mutationFn: (v: { path: string; method?: string; body?: unknown }) =>
-      api<Out>(v.path, v.method ?? 'POST', v.body),
-    onSuccess: (out) => onSaved?.(out),
+    mutationFn: (v: { path: string; method?: string; body?: unknown }) => {
+      const request = JSON.stringify([v.method, v.path, v.body]);
+      if (last.current.request !== request) last.current = { request, key: crypto.randomUUID() };
+      return api<Out>(v.path, v.method ?? 'POST', v.body, last.current.key);
+    },
+    onSuccess: (out) => {
+      last.current = { request: '', key: '' };
+      onSaved?.(out);
+    },
   });
   const fields = m.error instanceof ApiError ? (m.error.body.fieldErrors ?? {}) : {};
   /** Finds "branch.city" for the input named "city" too. */

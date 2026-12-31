@@ -2,7 +2,7 @@ import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@ne
 import { Reflector } from '@nestjs/core';
 import type { Config } from '@kramik/server';
 import { CONFIG } from '../../common/tokens';
-import { IS_PUBLIC, type AppRequest } from '../../common/http';
+import { GUEST_OK, IS_PUBLIC, type AppRequest } from '../../common/http';
 import { cookieNames } from './auth.controller';
 import { AuthService } from './auth.service';
 
@@ -17,7 +17,19 @@ export class AuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()])) return true;
     const req = ctx.switchToHttp().getRequest<AppRequest>();
-    const token = (req.cookies as Record<string, unknown>)[cookieNames(this.config.deployed).access];
+    const names = cookieNames(this.config.deployed);
+    const cookies = req.cookies as Record<string, unknown>;
+    const token = cookies[names.access];
+    const guest = cookies[names.guest];
+    // An expired account session must be renewed, not quietly replaced by a guest one.
+    if (
+      token === undefined &&
+      typeof guest === 'string' &&
+      this.reflector.getAllAndOverride<boolean>(GUEST_OK, [ctx.getHandler(), ctx.getClass()])
+    ) {
+      req.guest = await this.auth.authenticateGuest(guest);
+      return true;
+    }
     req.principal = await this.auth.authenticate(typeof token === 'string' ? token : undefined);
     return true;
   }

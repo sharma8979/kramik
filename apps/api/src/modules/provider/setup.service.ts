@@ -1,5 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError, audit, isOverlap, notFound, Prisma, withTx, type Db, type Tx } from '@kramik/server';
+import {
+  AppError,
+  audit,
+  isOverlap,
+  lockBranch,
+  notFound,
+  Prisma,
+  recalculate,
+  withTx,
+  type Config,
+  type Db,
+  type Tx,
+} from '@kramik/server';
 import {
   DAYS,
   type BranchPolicyInput,
@@ -10,7 +22,7 @@ import {
   type WeeklyHours,
 } from '@kramik/shared';
 import { AccessService } from '../../common/access.service';
-import { DB } from '../../common/tokens';
+import { CONFIG, DB } from '../../common/tokens';
 import { serviceViews } from './service-view';
 
 const SETUP: Permission[] = ['branch.settings', 'catalogue.manage', 'staff.manage'];
@@ -26,8 +38,25 @@ export interface Actor {
 export class SetupService {
   constructor(
     @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: Config,
     private readonly access: AccessService,
   ) {}
+
+  /**
+   * Changes that can move the queue. They take the same branch lock as bookings, so capacity cannot change
+   * underneath one, and estimates are worked out again before anyone sees the new settings.
+   */
+  private change(a: Actor, branchId: string, fn: (tx: Tx) => Promise<void>) {
+    return withTx(this.db, async (tx) => {
+      await lockBranch(tx, branchId);
+      await fn(tx);
+      await recalculate(tx, branchId, {
+        changed: true,
+        staleAfterSeconds: this.config.QUEUE_STALE_AFTER_SECONDS,
+        traceId: a.traceId,
+      });
+    });
+  }
 
   private log(
     tx: Tx,
@@ -169,7 +198,7 @@ export class SetupService {
       throw new AppError('VALIDATION_FAILED', 'Send lat and lng together', {
         fieldErrors: { lat: ['Required'] },
       });
-    await withTx(this.db, async (tx) => {
+    await this.change(a, branchId, async (tx) => {
       const [now] = await tx.$queryRaw<{ status: string; lat: number; lng: number }[]>`
         SELECT b.verification_status::text status, ST_Y(br.location::geometry) lat, ST_X(br.location::geometry) lng
         FROM branches br JOIN businesses b ON b.id = br.business_id WHERE br.id = ${branchId}::uuid FOR UPDATE`;
@@ -184,6 +213,7 @@ export class SetupService {
           'The name and address were reviewed. Start re-verification to change them.',
         );
       await tx.branch.update({ where: { id: branchId }, data: columns });
+      if (input.openingRules) await this.refuseOutsideHours(tx, branchId);
       if (lat !== undefined)
         await tx.$executeRaw`UPDATE branches SET location = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography WHERE id = ${branchId}::uuid`;
       await this.log(tx, a, branch, 'branch.updated', ['branch', branchId], { fields: Object.keys(input) });
@@ -195,8 +225,7 @@ export class SetupService {
   async setPolicy(a: Actor, branchId: string, input: BranchPolicyInput) {
     const { branch } = await this.access.requireBranch(a.userId, branchId, 'branch.settings');
     const { categoryId } = await this.db.business.findUniqueOrThrow({ where: { id: branch.businessId } });
-    await withTx(this.db, async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM branches WHERE id = ${branchId}::uuid FOR UPDATE`;
+    await this.change(a, branchId, async (tx) => {
       const limits = await this.categoryRules(tx, categoryId);
       const fieldErrors: Record<string, string[]> = {};
       if (input.bookingModes.some((m) => !limits.bookingModes.includes(m)))
@@ -236,7 +265,7 @@ export class SetupService {
   ) {
     const { branch } = await this.access.requireBranch(a.userId, branchId, 'catalogue.manage');
     const { categoryId } = await this.db.business.findUniqueOrThrow({ where: { id: branch.businessId } });
-    await withTx(this.db, async (tx) => {
+    await this.change(a, branchId, async (tx) => {
       const s = await tx.service.create({ data: { branchId, categoryId, ...data } });
       await tx.serviceVersion.create({ data: { ...version, serviceId: s.id, version: 1 } });
       await this.log(tx, a, branch, 'service.created', ['service', s.id]);
@@ -253,7 +282,7 @@ export class SetupService {
     const service = await this.db.service.findUnique({ where: { id: serviceId } });
     if (!service) throw notFound('Service');
     const { branch } = await this.access.requireBranch(a.userId, service.branchId, 'catalogue.manage');
-    await withTx(this.db, async (tx) => {
+    await this.change(a, branch.id, async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM services WHERE id = ${serviceId}::uuid FOR UPDATE`;
       await tx.service.update({ where: { id: serviceId }, data });
       let version: number | undefined;
@@ -293,7 +322,7 @@ export class SetupService {
     input: { displayName: string; specialty: string | null; serviceIds: string[] },
   ) {
     const { branch } = await this.access.requireBranch(a.userId, branchId, 'staff.manage');
-    await withTx(this.db, async (tx) => {
+    await this.change(a, branchId, async (tx) => {
       const { displayName, specialty } = input;
       const staff = await tx.staff.create({ data: { branchId, displayName, specialty } });
       const r = await tx.resource.create({
@@ -311,7 +340,7 @@ export class SetupService {
     input: { type: 'CHAIR' | 'ROOM' | 'EQUIPMENT' | 'BAY'; name: string; serviceIds: string[] },
   ) {
     const { branch } = await this.access.requireBranch(a.userId, branchId, 'staff.manage');
-    await withTx(this.db, async (tx) => {
+    await this.change(a, branchId, async (tx) => {
       const r = await tx.resource.create({ data: { branchId, type: input.type, name: input.name } });
       await this.setSkills(tx, branchId, r.id, input.serviceIds);
       await this.log(tx, a, branch, 'resource.created', ['resource', r.id]);
@@ -333,8 +362,7 @@ export class SetupService {
     const found = await this.db.resource.findUnique({ where: { id: resourceId } });
     if (!found) throw notFound('Resource');
     const { branch } = await this.access.requireBranch(a.userId, found.branchId, 'staff.manage');
-    await withTx(this.db, async (tx) => {
-      await this.lockResources(tx, branch.id, resourceId);
+    await this.change(a, branch.id, async (tx) => {
       const { name, specialty, status, serviceIds } = input;
       if (status === 'ARCHIVED') {
         const now = new Date();
@@ -362,10 +390,20 @@ export class SetupService {
     return this.view(a.userId, branch.id);
   }
 
-  /** Booking confirmation takes the same row locks, so capacity cannot change underneath it. */
-  private lockResources(tx: Tx, branchId: string, resourceId: string | null) {
-    return tx.$queryRaw`SELECT 1 FROM resources WHERE branch_id = ${branchId}::uuid
-      ${resourceId ? Prisma.sql`AND id = ${resourceId}::uuid` : Prisma.empty} ORDER BY id FOR UPDATE`;
+  /** Accepted appointments must stay inside opening hours. */
+  private async refuseOutsideHours(tx: Tx, branchId: string) {
+    const [bad] = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(DISTINCT r.booking_id)::int n FROM resource_reservations r
+      JOIN bookings b ON b.id = r.booking_id JOIN branches br ON br.id = b.branch_id
+      WHERE br.id = ${branchId}::uuid AND b.status = 'SCHEDULED' AND r.status = 'CONFIRMED' AND r.end_at > now()
+        AND NOT EXISTS (
+          SELECT 1 FROM branch_windows(br.id, (r.start_at AT TIME ZONE br.timezone)::date, (r.start_at AT TIME ZONE br.timezone)::date) w
+          WHERE w.start_at <= r.start_at AND w.end_at >= r.end_at)`;
+    if (bad!.n)
+      throw new AppError(
+        'CONFLICT',
+        `${bad!.n} accepted booking(s) would fall outside these hours. Move them first.`,
+      );
   }
   private async refuseIfBooked(tx: Tx, branchId: string, resourceId: string | null, from: Date, to: Date) {
     const count = await tx.resourceReservation.count({
@@ -401,7 +439,7 @@ export class SetupService {
       ),
     );
     const tz = branch.timezone;
-    await withTx(this.db, async (tx) => {
+    await this.change(a, branch.id, async (tx) => {
       const [range] = await tx.$queryRaw<{ from: Date; to: Date; past: boolean }[]>`
         SELECT ${day(0)}::timestamp AT TIME ZONE ${tz} "from", ${day(total)}::timestamp AT TIME ZONE ${tz} "to",
           ${day(0)}::date < (now() AT TIME ZONE ${tz})::date past`;
@@ -409,7 +447,6 @@ export class SetupService {
         throw new AppError('VALIDATION_FAILED', 'Choose today or a later date', {
           fieldErrors: { from: ['Choose today or a later date'] },
         });
-      await this.lockResources(tx, branch.id, resource.id);
       await tx.shift.deleteMany({
         where: { resourceId: resource.id, startAt: { gte: range!.from, lt: range!.to } },
       });
@@ -466,8 +503,7 @@ export class SetupService {
       !(await this.db.resource.count({ where: { id: input.resourceId, branchId: branch.id } }))
     )
       throw notFound('Resource');
-    await withTx(this.db, async (tx) => {
-      await this.lockResources(tx, branch.id, input.resourceId);
+    await this.change(a, branch.id, async (tx) => {
       await this.refuseIfBooked(tx, branch.id, input.resourceId, startAt, endAt);
       const e = await tx.availabilityException.create({ data: { ...input, startAt, endAt } });
       await this.log(tx, a, branch, 'exception.created', ['availability_exception', e.id], {
@@ -486,7 +522,7 @@ export class SetupService {
       'branch.settings',
       'staff.manage',
     );
-    await withTx(this.db, async (tx) => {
+    await this.change(a, branch.id, async (tx) => {
       await tx.availabilityException.deleteMany({ where: { id } });
       await this.log(tx, a, branch, 'exception.removed', ['availability_exception', id], { type: e.type });
     });

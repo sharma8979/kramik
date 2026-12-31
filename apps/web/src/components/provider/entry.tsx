@@ -1,0 +1,374 @@
+'use client';
+import type { BoardEntry, BoardView, RescheduleView } from '@kramik/shared';
+import { DEFER_MINUTES } from '@kramik/shared/values';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { SlotPicker } from '@/components/booking/slots';
+import { StatusOf } from '@/components/booking/track';
+import { api, ApiError } from '@/lib/api';
+import { clock, clockRange, dayAndTime } from '@/lib/format';
+import { useSave } from '@/lib/hooks';
+import { useT } from '../providers';
+import { Alert, Badge, Button, Check, Choice, Failure, Field, Modal, Select, Skeleton } from '../ui';
+
+interface P {
+  e: BoardEntry;
+  board: BoardView;
+  now: number;
+  onClose: () => void;
+}
+/** The board is loaded again after each action, because one change can move everyone. */
+export function useQueueAction(branchId: string, after?: () => void) {
+  const qc = useQueryClient();
+  return useSave<null>(() => {
+    void qc.invalidateQueries({ queryKey: ['board', branchId] });
+    void qc.invalidateQueries({ queryKey: ['calendar', branchId] });
+    after?.();
+  });
+}
+const useAct = ({ e, board, onClose }: P) => {
+  const save = useQueueAction(board.branch.id, onClose);
+  return {
+    ...save,
+    act: (what: string, body?: object) => save.save(`/provider/bookings/${e.bookingId}/${what}`, body),
+  };
+};
+type Act = ReturnType<typeof useAct>;
+const ActError = ({ act }: { act: Act }) => {
+  const { err } = useT();
+  return act.formError && <Alert>{err(act.formError)}</Alert>;
+};
+
+function NoShow(p: P) {
+  const { t } = useT();
+  const act = useAct(p);
+  const [told, setTold] = useState('');
+  const seen = !!p.e.callSeenAt;
+  return (
+    <div className="space-y-4">
+      <p>{t('noShowBody')}</p>
+      {seen ? (
+        <p>{t('sawCall')}</p>
+      ) : (
+        <fieldset className="space-y-2">
+          <legend className="mb-2 font-medium">{t('howTold')}</legend>
+          {(['PHONED', 'ANNOUNCED'] as const).map((k) => (
+            <Choice key={k} name="told" checked={told === k} onChange={() => setTold(k)}>
+              {t(`told_${k}`)}
+            </Choice>
+          ))}
+        </fieldset>
+      )}
+      <ActError act={act} />
+      <Button
+        busy={act.busy}
+        disabled={!seen && !told}
+        onClick={() => act.act('no-show', { told: told || null })}
+      >
+        {t('noShowAction')}
+      </Button>
+    </div>
+  );
+}
+function Defer(p: P) {
+  const { t } = useT();
+  const act = useAct(p);
+  const [minutes, setMinutes] = useState<number>(DEFER_MINUTES[0]);
+  return (
+    <div className="space-y-4">
+      <Select
+        label={t('notBeforeLabel')}
+        value={minutes}
+        onChange={(e) => setMinutes(Number(e.target.value))}
+      >
+        {DEFER_MINUTES.map((n) => (
+          <option key={n} value={n}>
+            {t('readyIn', { n })}
+          </option>
+        ))}
+      </Select>
+      <ActError act={act} />
+      <Button busy={act.busy} onClick={() => act.act('defer', { minutes })}>
+        {t('moveBack')}
+      </Button>
+    </div>
+  );
+}
+function Assign(p: P) {
+  const { t } = useT();
+  const act = useAct(p);
+  const { e, board } = p;
+  const chosen = board.resources.find((r) => r.staffId && r.staffId === e.preferredStaffId);
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.currentTarget);
+        act.act('assign', {
+          staffId: f.get('staffId') || null,
+          customerAgreed: f.get('agreed') === 'on',
+          reason: String(f.get('reason')).trim(),
+        });
+      }}
+    >
+      {chosen && <p>{t('customerChose', { name: chosen.name })}</p>}
+      <Select name="staffId" label={t('withStaff')} defaultValue={e.preferredStaffId ?? ''}>
+        <option value="">{t('anyone')}</option>
+        {board.resources.map(
+          (r) =>
+            r.staffId &&
+            r.status === 'ACTIVE' && (
+              <option key={r.id} value={r.staffId}>
+                {r.name}
+              </option>
+            ),
+        )}
+      </Select>
+      {chosen && <Check name="agreed" label={t('customerAgreed')} />}
+      {act.fieldError('customerAgreed') && <Alert>{act.fieldError('customerAgreed')}</Alert>}
+      <Field name="reason" label={t('reasonStaff')} maxLength={200} error={act.fieldError('reason')} />
+      <ActError act={act} />
+      <Button type="submit" busy={act.busy}>
+        {t('save')}
+      </Button>
+    </form>
+  );
+}
+function Reschedule(p: P) {
+  const { t, lang } = useT();
+  const act = useAct(p);
+  const { e, now } = p;
+  const [date, setDate] = useState('');
+  const [startAt, setStartAt] = useState('');
+  const q = useQuery({
+    queryKey: ['staff-reschedule', e.bookingId, date, p.board.version],
+    queryFn: () =>
+      api<RescheduleView>(`/provider/bookings/${e.bookingId}/reschedule-options${date && `?date=${date}`}`),
+    placeholderData: (d) => d,
+  });
+  if (q.isError) return <Failure error={q.error} retry={() => void q.refetch()} />;
+  if (!q.data) return <Skeleton rows={3} />;
+  const r = q.data;
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.currentTarget);
+        act.act('reschedule', {
+          startAt,
+          customerAgreed: f.get('agreed') === 'on',
+          reason: String(f.get('reason')).trim(),
+        });
+      }}
+    >
+      <SlotPicker
+        today={r.today}
+        lastDate={r.lastDate}
+        date={date || r.date}
+        slots={r.slots}
+        timezone={r.timezone}
+        loading={q.isPlaceholderData}
+        value={startAt}
+        onDate={(d) => {
+          setDate(d);
+          setStartAt('');
+        }}
+        onPick={setStartAt}
+      />
+      <Check name="agreed" label={t('customerAgreed')} />
+      {act.fieldError('customerAgreed') && <Alert>{act.fieldError('customerAgreed')}</Alert>}
+      <Field name="reason" label={t('reasonStaff')} maxLength={200} error={act.fieldError('reason')} />
+      <ActError act={act} />
+      <Button type="submit" busy={act.busy} disabled={!startAt}>
+        {startAt ? t('moveTo', { time: dayAndTime(startAt, lang, r.timezone, now, t) }) : t('changeTime')}
+      </Button>
+    </form>
+  );
+}
+function Cancel(p: P) {
+  const { t } = useT();
+  const act = useAct(p);
+  const [reason, setReason] = useState('');
+  return (
+    <div className="space-y-4">
+      <Field
+        label={t('reasonStaff')}
+        maxLength={200}
+        value={reason}
+        error={act.fieldError('reason')}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <ActError act={act} />
+      <Button busy={act.busy} onClick={() => act.act('cancel', { reason: reason.trim() })}>
+        {t('cancelBooking')}
+      </Button>
+    </div>
+  );
+}
+const VIEWS = {
+  defer: ['moveBack', Defer],
+  assign: ['assignAction', Assign],
+  reschedule: ['changeTime', Reschedule],
+  cancel: ['cancelBooking', Cancel],
+} as const;
+function More(p: P) {
+  const { t } = useT();
+  const act = useAct(p);
+  const [view, setView] = useState<keyof typeof VIEWS | null>(null);
+  const { e, board } = p;
+  const today = board.date === board.today;
+  if (view) {
+    const [title, Body] = VIEWS[view];
+    return (
+      <>
+        <h3 className="mb-4 font-medium">{t(title)}</h3>
+        <Body {...p} />
+      </>
+    );
+  }
+  const before = e.status === 'SCHEDULED' || e.status === 'WAITING';
+  const row = 'w-full justify-start';
+  return (
+    <div className="space-y-2">
+      {before && today && !e.arrivedAt && (
+        <Button variant="secondary" className={row} busy={act.busy} onClick={() => act.act('check-in')}>
+          {t('arriveAction')}
+        </Button>
+      )}
+      {(e.status === 'WAITING' || e.status === 'CALLED') && !e.arrivedAt && (
+        <Button variant="secondary" className={row} onClick={() => setView('defer')}>
+          {t('moveBack')}
+        </Button>
+      )}
+      {before && (
+        <Button variant="secondary" className={row} onClick={() => setView('assign')}>
+          {t('assignAction')}
+        </Button>
+      )}
+      {e.status === 'SCHEDULED' && !e.arrivedAt && (
+        <Button variant="secondary" className={row} onClick={() => setView('reschedule')}>
+          {t('changeTime')}
+        </Button>
+      )}
+      <Button variant="secondary" className={row} onClick={() => setView('cancel')}>
+        {t('cancelBooking')}
+      </Button>
+      <ActError act={act} />
+    </div>
+  );
+}
+
+/** `first`: the large button at the top already calls this customer. */
+export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: boolean }) {
+  const { t, lang, err } = useT();
+  const [open, setOpen] = useState<'more' | 'noShow' | null>(null);
+  const close = () => setOpen(null);
+  const act = useAct({ e, board, now, onClose: close });
+  const tz = board.branch.timezone;
+  const at = (iso: string) => clock(iso, lang, tz);
+  const called = e.status === 'CALLED';
+  const graceOver = !!e.graceDeadline && Date.parse(e.graceDeadline) <= now;
+  const before = e.status === 'SCHEDULED' || e.status === 'WAITING';
+  const label = (what: string) => `${what}: ${t('tokenNo', { n: e.token })}`;
+  return (
+    <article className="flex flex-wrap items-start gap-x-5 gap-y-3 py-5">
+      <p className="w-14 shrink-0 text-4xl font-medium tracking-tight tabular-nums">
+        <span className="sr-only">{t('tokenLabel')} </span>
+        {e.token}
+      </p>
+      <div className="min-w-0 flex-1 basis-56">
+        <h3 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-medium">
+          {e.customer || t(`source_${e.source}`)}
+          <StatusOf status={e.status} />
+          {e.arrivedAt && <Badge tone="ok">{t('hasArrived')}</Badge>}
+        </h3>
+        <p>
+          {e.services.join(', ')}{' '}
+          <span className="text-muted-strong">{t('minutes', { n: e.durationMin })}</span>
+        </p>
+        <p className="text-sm text-muted-strong tabular-nums">
+          {[
+            e.scheduledStart ? t('appointmentAt', { time: at(e.scheduledStart) }) : t('inQueue'),
+            before && e.low && e.high && t('expectedAt', { range: clockRange(e.low, e.high, lang, tz) }),
+            e.resources.join(', '),
+            t(`source_${e.source}`),
+            e.reference,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {e.blocked && <p className="text-sm text-warn-ink">{t(`why_${e.blocked}`)}</p>}
+        {e.readyAt && Date.parse(e.readyAt) > now && (
+          <p className="text-sm text-warn-ink">{t('notBeforeStaff', { time: at(e.readyAt) })}</p>
+        )}
+        {called && e.calledAt && !e.arrivedAt && (
+          <p className={`text-sm tabular-nums ${graceOver ? 'text-warn-ink' : 'text-muted-strong'}`}>
+            {t('calledAtTime', { time: at(e.calledAt) })} · {t(e.callSeenAt ? 'sawCall' : 'notSeenCall')}
+            {e.graceDeadline && ` · ${t('waitUntil', { time: at(e.graceDeadline) })}`}
+          </p>
+        )}
+        {act.error && (
+          <div className="mt-2">
+            <Alert>
+              {act.error instanceof ApiError && act.error.status === 0 ? t('networkError') : err(act.error)}
+            </Alert>
+          </div>
+        )}
+      </div>
+      {board.canOperate && e.status !== 'IN_SERVICE' && (
+        <div className="flex flex-wrap gap-2">
+          {e.callable && !first && (
+            <Button
+              busy={act.busy}
+              aria-label={t('callNext', { n: e.token })}
+              onClick={() => act.act('call')}
+            >
+              {t('callAction')}
+            </Button>
+          )}
+          {called && !e.arrivedAt && (
+            <>
+              <Button
+                busy={act.busy}
+                aria-label={label(t('arriveAction'))}
+                onClick={() => act.act('check-in')}
+              >
+                {t('arriveAction')}
+              </Button>
+              <Button
+                variant="secondary"
+                aria-haspopup="dialog"
+                aria-label={label(t('noShowAction'))}
+                disabled={!graceOver}
+                onClick={() => setOpen('noShow')}
+              >
+                {t('noShowAction')}
+              </Button>
+            </>
+          )}
+          <Button
+            variant="secondary"
+            aria-haspopup="dialog"
+            aria-label={label(t('more'))}
+            onClick={() => setOpen('more')}
+          >
+            {t('more')}
+          </Button>
+        </div>
+      )}
+      <Modal
+        title={t(open === 'noShow' ? 'noShowTitle' : 'actionsFor', { n: e.token })}
+        open={!!open}
+        onClose={close}
+      >
+        {open === 'noShow' ? (
+          <NoShow e={e} board={board} now={now} onClose={close} />
+        ) : (
+          <More e={e} board={board} now={now} onClose={close} />
+        )}
+      </Modal>
+    </article>
+  );
+}

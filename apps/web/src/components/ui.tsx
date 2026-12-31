@@ -1,7 +1,8 @@
 'use client';
 import { clsx, type ClassValue } from 'clsx';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2, X } from 'lucide-react';
 import Link from 'next/link';
+import { Dialog } from 'radix-ui';
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { useT } from './providers';
@@ -208,6 +209,71 @@ export function Check({
     <label className={cn('flex min-h-11 cursor-pointer items-center gap-3', className)}>
       <input type="checkbox" className="size-5 shrink-0 accent-brand" {...p} />
       <span>{label}</span>
+    </label>
+  );
+}
+/** A bottom sheet on phones, a centred box on larger screens. */
+export function Modal({
+  title,
+  open,
+  onClose,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useT();
+  const opener = useRef<Element | null>(null);
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          // There is no trigger element, so the button that opened this gets the focus back here.
+          onOpenAutoFocus={() => {
+            opener.current = document.activeElement;
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (opener.current instanceof HTMLElement) opener.current.focus();
+          }}
+          className="fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-2xl bg-white p-5 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
+        >
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <Dialog.Title className="pt-1.5 text-xl font-medium">{title}</Dialog.Title>
+            <Dialog.Close
+              aria-label={t('close')}
+              className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface"
+            >
+              <X aria-hidden className="size-5" />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+/** A radio or checkbox drawn as a card. It stays a real input, so keyboards and screen readers work as usual. */
+export function Choice({
+  type = 'radio',
+  className,
+  children,
+  ...p
+}: Omit<ComponentProps<'input'>, 'type'> & { type?: 'radio' | 'checkbox' }) {
+  return (
+    <label
+      className={cn(
+        'relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-control px-4 py-3 has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:bg-surface has-disabled:text-muted-strong',
+        className,
+      )}
+    >
+      {/* The margin keeps the focused choice clear of the header and of the bar at the bottom. */}
+      <input type={type} className="size-5 shrink-0 scroll-my-36 accent-brand outline-none" {...p} />
+      <span className="min-w-0 flex-1">{children}</span>
     </label>
   );
 }

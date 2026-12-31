@@ -9,16 +9,18 @@ flowchart LR
   P -->|outbox rows| K[worker]
   K -->|BullMQ| R
   K --> P
+  K -->|pub/sub| R
+  A -->|Socket.IO| B
 ```
 
-| Path              | Contains                                                         | May import                                                                 |
-| ----------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `packages/shared` | Zod contracts, error codes, roles and permissions                | nothing internal                                                           |
-| `packages/domain` | Queue planner and booking lifecycle; pure functions, no I/O      | nothing internal                                                           |
-| `packages/server` | Config, database, Redis, crypto, audit, outbox, idempotency, SMS | shared, domain                                                             |
-| `apps/api`        | HTTP modules                                                     | server, shared, domain                                                     |
-| `apps/worker`     | Outbox dispatch and queue consumers                              | server, shared                                                             |
-| `apps/web`        | User interface                                                   | shared only: types from the root, plain lists from `@kramik/shared/values` |
+| Path              | Contains                                                                             | May import                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `packages/shared` | Zod contracts, error codes, roles and permissions                                    | nothing internal                                                           |
+| `packages/domain` | Queue planner and booking lifecycle; pure functions, no I/O                          | nothing internal                                                           |
+| `packages/server` | Config, database, Redis, crypto, audit, outbox, idempotency, SMS, bookings and queue | shared, domain                                                             |
+| `apps/api`        | HTTP modules                                                                         | server, shared, domain                                                     |
+| `apps/worker`     | Outbox dispatch, queue consumers and the timed queue check                           | server, shared                                                             |
+| `apps/web`        | User interface                                                                       | shared only: types from the root, plain lists from `@kramik/shared/values` |
 
 ## A request
 
@@ -28,9 +30,12 @@ flowchart LR
 4. `AccessService` checks tenant membership and permission against the database.
 5. A write, its audit record and its outbox event commit in one transaction.
 6. The worker claims outbox rows with `FOR UPDATE SKIP LOCKED` and queues them. `consumed_events` makes repeated delivery harmless to the database.
+7. For booking and queue events, the worker publishes to Redis. Every API process passes that on to the pages watching, and they ask the API again. The message carries no personal data.
+
+Every 30 seconds (`QUEUE_SWEEP_SECONDS`) the worker also handles what only time changes: expired holds and offers, no-shows, bookings left from yesterday and drifting estimates.
 
 PostgreSQL is the source of truth. Uploaded files go through `StorageAdapter`; only a local-folder adapter exists. Redis holds rate limits, queues and the development SMS inbox.
 
 ## Not built yet
 
-Socket.IO, real provider adapters and the PWA service worker. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
+Real provider adapters and the PWA service worker. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).

@@ -1,6 +1,6 @@
 import { createApp } from '@kramik/api';
 import { type createRedis, devSmsKey, loadConfig, type Db } from '@kramik/server';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 type Redis = ReturnType<typeof createRedis>;
 type App = Awaited<ReturnType<typeof createApp>>;
 import request from 'supertest';
@@ -19,11 +19,17 @@ export class Client {
   constructor(app: App) {
     this.agent = request.agent(app.getHttpServer());
   }
+  /** Set by tests that open a session directly. */
+  cookie = '';
   private send(m: 'get' | 'post' | 'patch' | 'delete', path: string) {
-    return this.agent[m](`/api/v1${path}`).set('x-kramik-client', 'test').set('x-forwarded-for', this.ip);
+    const r = this.agent[m](`/api/v1${path}`).set('x-kramik-client', 'test').set('x-forwarded-for', this.ip);
+    return this.cookie ? r.set('cookie', this.cookie) : r;
   }
   get = (p: string) => this.send('get', p);
   post = (p: string, body: object = {}) => this.send('post', p).send(body);
+  /** POST with an Idempotency-Key; a new one unless given. */
+  keyed = (p: string, body: object = {}, key: string = randomUUID()) =>
+    this.send('post', p).set('idempotency-key', key).send(body);
   patch = (p: string, body: object) => this.send('patch', p).send(body);
   del = (p: string) => this.send('delete', p);
   upload = (p: string, fields: Record<string, string>, file: Buffer, name = 'file.pdf') =>

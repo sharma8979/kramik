@@ -3,7 +3,7 @@ import type { CategoryView, ListingView, Page } from '@kramik/shared';
 import { ACCESSIBILITY, BOOKING_MODES, SORTS } from '@kramik/shared/values';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { SlidersHorizontal } from 'lucide-react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
@@ -17,6 +17,7 @@ const FILTERS = [
   'category',
   'sort',
   'openNow',
+  'availableNow',
   'maxPriceMinor',
   'minRating',
   'radiusKm',
@@ -24,21 +25,25 @@ const FILTERS = [
   'accessibility',
 ];
 
+/** Sorts that compare distances, so they need a place. */
+const NEEDS_PLACE = ['nearest', 'fastest'];
+
 /** Filters live in the address, so results can be shared and Back works. The location does not: it stays on the device. */
 export function Explore({ category }: { category?: string }) {
   const { t, lang } = useT();
-  const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
   const place = useSavedPlace();
   const [open, setOpen] = useState(false);
   const get = (k: string) => params.get(k) ?? '';
+  const show = (address: string) => window.history.replaceState(null, '', address);
   const set = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(params);
+    // Read the address itself: two changes can happen before React renders again, and neither may be lost.
+    const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(changes))
       if (v) next.set(k, v);
       else next.delete(k);
-    router.replace(`${path}${next.size ? `?${next}` : ''}`, { scroll: false });
+    show(`${path}${next.size ? `?${next}` : ''}`);
   };
   const query = new URLSearchParams();
   for (const k of FILTERS) if (get(k)) query.set(k, get(k));
@@ -48,7 +53,7 @@ export function Explore({ category }: { category?: string }) {
     query.set('lng', String(place.lng));
   } else {
     query.delete('radiusKm');
-    if (get('sort') === 'nearest') query.delete('sort');
+    if (NEEDS_PLACE.includes(get('sort'))) query.delete('sort');
   }
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api<CategoryView[]>('/categories') });
   const q = useInfiniteQuery({
@@ -123,6 +128,11 @@ export function Explore({ category }: { category?: string }) {
               checked={get('openNow') === 'true'}
               onChange={(e) => set({ openNow: e.target.checked ? 'true' : '' })}
             />
+            <Check
+              label={t('availableNow')}
+              checked={get('availableNow') === 'true'}
+              onChange={(e) => set({ availableNow: e.target.checked ? 'true' : '' })}
+            />
             {place && (
               <Select label={t('distance')} value={get('radiusKm') || '10'} onChange={change('radiusKm')}>
                 {[2, 5, 10, 25, 50].map((n) => (
@@ -165,7 +175,7 @@ export function Explore({ category }: { category?: string }) {
               ))}
             </Select>
             {active > 0 && (
-              <Button variant="ghost" className="px-2" onClick={() => router.replace(path)}>
+              <Button variant="ghost" className="px-2" onClick={() => show(path)}>
                 {t('clearFilters')}
               </Button>
             )}
@@ -179,18 +189,20 @@ export function Explore({ category }: { category?: string }) {
             <div className="w-52">
               <Select
                 label={t('sort')}
-                value={place || get('sort') !== 'nearest' ? get('sort') || 'best' : 'best'}
+                value={place || !NEEDS_PLACE.includes(get('sort')) ? get('sort') || 'best' : 'best'}
                 onChange={change('sort')}
               >
                 {SORTS.map((s) => (
-                  <option key={s} value={s} disabled={s === 'nearest' && !place}>
+                  <option key={s} value={s} disabled={NEEDS_PLACE.includes(s) && !place}>
                     {t(`sort_${s}`)}
                   </option>
                 ))}
               </Select>
             </div>
           </div>
-          {!place && <p className="mt-2 text-sm text-muted-strong">{t('sortNeedsLocation')}</p>}
+          {(!place || get('sort') === 'fastest') && (
+            <p className="mt-2 text-sm text-muted-strong">{t(place ? 'fastestNote' : 'sortNeedsLocation')}</p>
+          )}
           <div className="mt-4">
             {q.isPending ? (
               <Skeleton rows={4} />

@@ -3,6 +3,7 @@ import type { BusinessDetail, ListingView, Page } from '@kramik/shared';
 import { randomUUID } from 'node:crypto';
 import { seedId } from '../../prisma/seed';
 import { config, startApi, testPhone, type Client } from './helpers';
+import { actAs, code, data, holdBody, makeShop, minutesFromNow, type Shop } from './shop';
 
 const db = createDb(config.DATABASE_URL);
 const redis = createRedis(config.REDIS_URL);
@@ -86,7 +87,7 @@ beforeAll(async () => {
   a = await make({ name: 'Alpha', north: 500, price: 30_000 });
   await make({ name: 'Bravo', north: 2_000, price: 10_000, hours: {} });
   c = await make({ name: 'Charlie', north: 6_000, price: 20_000 });
-}, 30_000);
+});
 afterAll(async () => {
   await api.app.close();
   await db.$disconnect();
@@ -235,4 +236,88 @@ it('keeps favourites private, repeatable and limited to listed businesses', asyn
   await db.business.update({ where: { id: a.id }, data: { verificationStatus: 'SUSPENDED' } });
   expect(await list(me)).toEqual([]);
   await db.business.update({ where: { id: a.id }, data: { verificationStatus: 'VERIFIED' } });
+});
+
+describe('waits', () => {
+  /** Kochi, away from the shops of every other test. `north` is in metres. */
+  const place = (shop: Shop, north: number) =>
+    db.$executeRaw`UPDATE branches SET location = ST_SetSRID(ST_MakePoint(76.27, ${9.98 + north / 111_000}), 4326)::geography
+      WHERE id = ${shop.branchId}::uuid`;
+  it('compares shops by running queues only, and never treats an unknown wait as none', async () => {
+    const [far, near, silent] = [
+      await makeShop(db),
+      await makeShop(db),
+      await makeShop(db, { operating: false }),
+    ];
+    await Promise.all([place(far, 3000), place(near, 200), place(silent, 100)]);
+    const staff = api.client();
+    await actAs(db, staff, near.ownerId);
+    for (let i = 0; i < 2; i++)
+      data(
+        await staff.keyed('/provider/walk-ins', { branchId: near.branchId, serviceIds: [near.services.cut] }),
+        201,
+      );
+    const owner = api.client();
+    await actAs(db, owner, far.ownerId);
+    data(await owner.post(`/provider/branches/${far.branchId}/admissions`, { paused: false }));
+
+    const find = async (q: string) =>
+      data<Page<ListingView>>(await guest.get(`/businesses?lat=9.98&lng=76.27&radiusKm=10&${q}`)).items;
+    const ids = async (q: string) => (await find(q)).map((x) => x.branchId);
+    expect(await ids('sort=nearest')).toEqual([silent.branchId, near.branchId, far.branchId]);
+    expect(await ids('sort=wait')).toEqual([far.branchId, near.branchId, silent.branchId]);
+    expect(await ids('sort=fastest')).toEqual([far.branchId, near.branchId, silent.branchId]);
+    expect(await ids('availableNow=true')).toEqual([far.branchId]);
+    const [a, b, c] = await find('sort=wait');
+    expect(a!.wait).toMatchObject({ durationMin: 10, confidence: 'LIVE', fromMin: 0 });
+    expect(b!.wait!.fromMin).toBeLessThan(40);
+    expect(b!.wait!.toMin).toBeGreaterThan(40);
+    expect(minutesFromNow(b!.wait!.start)).toBe(40);
+    expect(c!.wait).toBeNull();
+    // Two pages must join without a gap or a repeat, although the sort key moves with the clock.
+    const first = data<Page<ListingView>>(
+      await guest.get('/businesses?lat=9.98&lng=76.27&sort=wait&limit=2'),
+    );
+    expect(first.items).toHaveLength(2);
+    expect((await find(`sort=wait&cursor=${first.nextCursor}`)).map((x) => x.branchId)).toEqual([
+      silent.branchId,
+    ]);
+
+    const detail = data<BusinessDetail>(await guest.get(`/businesses/${near.businessId}`));
+    expect(minutesFromNow(detail.branches[0]!.wait!.start)).toBe(40);
+    data(await staff.post(`/provider/branches/${near.branchId}/admissions`, { paused: true }));
+    expect(
+      data<BusinessDetail>(await guest.get(`/businesses/${near.businessId}`)).branches[0]!.wait,
+    ).toBeNull();
+    expect((await guest.get('/businesses?sort=fastest')).status).toBe(422); // needs a place
+  });
+  it('offers only the ways to book that the category still allows', async () => {
+    const shop = await makeShop(db);
+    await place(shop, 40_000);
+    const category = await db.category.create({
+      data: { slug: randomUUID(), name: 'Appointments only', parentId: seedId('cat:salons') },
+    });
+    const rules = (await db.policyVersion.findFirstOrThrow({ where: { branchId: shop.branchId } }))
+      .rules as object;
+    await db.policyVersion.create({
+      data: {
+        categoryId: category.id,
+        version: 1,
+        rules: { ...rules, bookingModes: ['FIXED'] },
+        effectiveAt: new Date(0),
+      },
+    });
+    await db.business.update({ where: { id: shop.businessId }, data: { categoryId: category.id } });
+    const detail = data<BusinessDetail>(await guest.get(`/branches/${shop.branchId}`));
+    expect(detail.branches.map((b) => b.id)).toEqual([shop.branchId]);
+    expect(detail.branches[0]!.policy.bookingModes).toEqual(['FIXED']);
+    expect(detail.branches[0]!.team[0]!.serviceIds.sort()).toEqual(Object.values(shop.services).sort());
+    expect((await guest.get(`/branches/${randomUUID()}`)).status).toBe(404);
+    expect(code(await staffHold(shop))).toBe('CONFLICT');
+  });
+  const staffHold = async (shop: Shop) => {
+    const c = api.client();
+    await actAs(db, c);
+    return c.post('/booking-holds', holdBody(shop));
+  };
 });

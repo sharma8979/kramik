@@ -150,7 +150,7 @@ export const dictionaries: Record<Lang, Record<Key, string>> = {
   en: { ...en, ...column(0) },
   hi: { ...hi, ...column(1) },
 };
-/** Hindi for errors that need no detail. Specific conflicts keep the server's wording. */
+/** Hindi for errors that need no detail. */
 export const hindiErrors: Partial<Record<string, string>> = {
   VALIDATION_FAILED: 'कृपया चिह्नित जानकारी जाँचें।',
   RATE_LIMITED: 'बहुत बार कोशिश हुई। थोड़ी देर बाद फिर कोशिश करें।',
@@ -159,4 +159,60 @@ export const hindiErrors: Partial<Record<string, string>> = {
   OTP_INVALID: 'कोड गलत है या उसका समय निकल गया है।',
   UNAVAILABLE: 'अभी सेवा उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।',
   INTERNAL: 'कुछ गड़बड़ हो गई। फिर कोशिश करें।',
+  SLOT_UNAVAILABLE: 'यह समय अब खाली नहीं है। कृपया दूसरा चुनें।',
+  EXPIRED: 'इसका समय निकल गया है। फिर से चुनें।',
+  INVALID_TRANSITION: 'यह बुकिंग बदल चुकी है। ताज़ा स्थिति देखें।',
 };
+/** Conflicts share one code, so these are found by the server's sentence. {n} stands for a number. */
+const hindiMessages: Partial<Record<string, string>> = {
+  'One of these services is no longer offered. Please choose again.':
+    'इनमें से एक सेवा अब उपलब्ध नहीं है। फिर से चुनें।',
+  'This professional is not available. Choose someone else.': 'ये सेवा देने वाले उपलब्ध नहीं हैं। किसी और को चुनें।',
+  'This business is not taking bookings': 'यह दुकान बुकिंग नहीं ले रही है।',
+  'Bookings for this category are not open yet': 'इस श्रेणी की बुकिंग अभी शुरू नहीं हुई है।',
+  'This shop does not offer this way to book': 'यह दुकान बुकिंग का यह तरीका नहीं देती।',
+  'This shop has paused new bookings': 'दुकान ने नई बुकिंग रोक दी है।',
+  'This shop is fully booked today': 'दुकान आज पूरी तरह बुक है।',
+  'This shop is closed at this time': 'दुकान इस समय बंद है।',
+  'This shop is not running its live queue right now': 'दुकान अभी अपनी लाइव कतार नहीं चला रही है।',
+  'Nobody available can do all of these services': 'कोई भी ये सभी सेवाएँ नहीं दे सकता।',
+  'There is not enough time left today': 'आज पर्याप्त समय नहीं बचा है।',
+  'You already have {n} open bookings here': 'यहाँ आपकी पहले से {n} चालू बुकिंग हैं।',
+  'The cancellation fee has changed. Please check it and confirm again.':
+    'रद्द करने का शुल्क बदल गया है। देखकर फिर पुष्टि करें।',
+  'There is no later place today. Your place has not changed.': 'आज बाद में कोई जगह नहीं है। आपकी जगह वही है।',
+  'You can move back at most {n} times': 'आप अधिकतम {n} बार पीछे जा सकते हैं।',
+  'This booking has already been claimed': 'यह बुकिंग पहले ही ली जा चुकी है।',
+  'This person has an open booking. Cancel it first.': 'इनकी एक चालू बुकिंग है। पहले उसे रद्द करें।',
+  'This booking is for another day': 'यह बुकिंग किसी और दिन की है।',
+  'This short name is already used': 'यह छोटा नाम पहले से इस्तेमाल में है।',
+  'The name was reviewed. Start re-verification to change it.':
+    'नाम की जाँच हो चुकी है। बदलने के लिए दोबारा जाँच शुरू करें।',
+  'The name and address were reviewed. Start re-verification to change them.':
+    'नाम और पते की जाँच हो चुकी है। बदलने के लिए दोबारा जाँच शुरू करें।',
+  'Please contact support to add more than {n} branches': '{n} से ज़्यादा शाखाएँ जोड़ने के लिए सहायता से संपर्क करें।',
+  'Finish or verify your existing businesses before adding another':
+    'नया व्यवसाय जोड़ने से पहले मौजूदा व्यवसायों को पूरा करें या उनकी जाँच करवाएँ।',
+  'This business has too many documents. Please contact support.':
+    'इस व्यवसाय के बहुत ज़्यादा दस्तावेज़ हैं। सहायता से संपर्क करें।',
+  'Use at most {n} photos. Remove one first.': 'अधिकतम {n} फ़ोटो रखें। पहले एक हटाएँ।',
+  'Please try again': 'फिर से कोशिश करें।',
+  'This took too long and was stopped. Nothing was changed. Please try again.':
+    'इसमें बहुत समय लगा, इसलिए रोक दिया गया। कुछ नहीं बदला है। फिर से कोशिश करें।',
+  'This person already has this role or an open invitation': 'इनके पास यह भूमिका या एक खुला निमंत्रण पहले से है।',
+  'You cannot remove your own access': 'आप अपनी अनुमति खुद नहीं हटा सकते।',
+  'This category has no policy yet': 'इस श्रेणी के नियम अभी तय नहीं हैं।',
+  'These hours overlap another shift': 'यह समय दूसरी शिफ़्ट से टकराता है।',
+  '{n} accepted booking(s) would fall outside these hours. Move them first.':
+    'इस समय के बाहर {n} बुकिंग रह जाएँगी। पहले उन्हें बदलें।',
+  '{n} accepted booking(s) would fall outside this schedule. Move them first.':
+    'इस समय-सारणी के बाहर {n} बुकिंग रह जाएँगी। पहले उन्हें बदलें।',
+  '{n} accepted booking falls in this time. Move or cancel first.':
+    'इस समय में {n} बुकिंग है। पहले उसे बदलें या रद्द करें।',
+  '{n} accepted bookings fall in this time. Move or cancel first.':
+    'इस समय में {n} बुकिंग हैं। पहले उन्हें बदलें या रद्द करें।',
+};
+export function hindiMessage(message: string) {
+  const [n = ''] = /\d+/.exec(message) ?? [];
+  return (hindiMessages[message] ?? hindiMessages[message.replace(/\d+/, '{n}')])?.replace('{n}', n);
+}

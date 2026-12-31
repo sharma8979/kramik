@@ -2,7 +2,7 @@
 
 Less waiting. More living. A local-services marketplace with booking and live queues, for India.
 
-**In development.** Working today: search and business pages, provider registration and set-up, admin review, sign-in and roles. Booking and live queues are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
+**In development.** Working today: search and business pages, booking for a fixed time or the live queue, live tracking, the provider's queue and calendar, provider registration and set-up, admin review, sign-in and roles. Starting and completing a service, reminders and online payment are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
 
 ## Requirements
 
@@ -55,6 +55,14 @@ Development only. No SMS is sent: the sign-in page shows the code. All seeded bu
 | Professional              | 90000 00004 |
 | Platform admin            | 90000 00005 |
 | Owner of another business | 90000 00006 |
+
+## Try the live queue
+
+1. Sign in as the business owner, open **Neem Street Salon** and choose **Open queue**. Leave that page open: customers can join only while someone is running the queue.
+2. In a private window, find the same shop, choose **Book** and join as the customer or as a guest.
+3. Call the customer from the queue page and watch their page change.
+
+The shop is open from 9:00 to 21:00 India time. Outside those hours you can still book a later time.
 
 ## Checks
 

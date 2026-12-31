@@ -5,11 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Heart, Navigation, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { OpenState, Photo, Rating } from '@/components/listing';
+import { OpenState, Photo, Rating, Wait } from '@/components/listing';
 import { useT } from '@/components/providers';
 import { Alert, Badge, Button, buttonClass, cn, Failure, Section, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { dateTime, hoursText, priceText } from '@/lib/format';
+import { dateTime, directionsUrl, hoursText, priceText } from '@/lib/format';
 import { useMe } from '@/lib/hooks';
 
 function SaveButton({ id }: { id: string }) {
@@ -85,7 +85,15 @@ function Reviews({ id, rating }: { id: string; rating: BusinessDetail['rating'] 
     </ul>
   );
 }
-function Branch({ b, many }: { b: BusinessDetail['branches'][number]; many: boolean }) {
+function Branch({
+  b,
+  many,
+  bookable,
+}: {
+  b: BusinessDetail['branches'][number];
+  many: boolean;
+  bookable: boolean;
+}) {
   const { t, lang } = useT();
   return (
     <div className="space-y-8">
@@ -97,12 +105,26 @@ function Branch({ b, many }: { b: BusinessDetail['branches'][number]; many: bool
         <div className="mt-3 text-sm text-muted-strong">
           <OpenState open={b.openNow} availability={b.availability} />
         </div>
+        {bookable && (
+          <p className="mt-3 text-lg text-muted-strong">
+            <Wait wait={b.wait} />
+          </p>
+        )}
         <div className="mt-4 flex flex-wrap gap-3">
+          {bookable && (
+            <Link
+              className={buttonClass()}
+              href={`/book/${b.id}`}
+              aria-label={many ? t('bookAt', { name: b.name }) : undefined}
+            >
+              {t('bookNow')}
+            </Link>
+          )}
           <a
             className={buttonClass('secondary')}
             target="_blank"
             rel="noopener noreferrer"
-            href={`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`}
+            href={directionsUrl(b.lat, b.lng)}
           >
             <Navigation aria-hidden className="size-4" /> {t('directions')}
           </a>
@@ -189,7 +211,11 @@ function Branch({ b, many }: { b: BusinessDetail['branches'][number]; many: bool
 export default function BusinessPage() {
   const { t, lang } = useT();
   const { id } = useParams<{ id: string }>();
-  const q = useQuery({ queryKey: ['business', id], queryFn: () => api<BusinessDetail>(`/businesses/${id}`) });
+  const q = useQuery({
+    queryKey: ['business', id],
+    queryFn: () => api<BusinessDetail>(`/businesses/${id}`),
+    refetchInterval: 60_000,
+  });
   const missing = q.error instanceof ApiError && q.error.status === 404;
   const b = q.data;
   return (
@@ -240,12 +266,12 @@ export default function BusinessPage() {
             {b.isDemo && (
               <p className="mt-4 rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">{t('demoNote')}</p>
             )}
-            <p className="mt-3 rounded-lg bg-brand-soft px-4 py-3 text-brand-dark">
-              {t(b.categoryOpen ? 'bookingSoon' : 'categoryLater')}
-            </p>
+            {!b.categoryOpen && (
+              <p className="mt-3 rounded-lg bg-brand-soft px-4 py-3 text-brand-dark">{t('categoryLater')}</p>
+            )}
           </header>
           {b.branches.map((x) => (
-            <Branch key={x.id} b={x} many={b.branches.length > 1} />
+            <Branch key={x.id} b={x} many={b.branches.length > 1} bookable={b.categoryOpen} />
           ))}
           <Section id="reviews" title={t('reviews')}>
             <Reviews id={b.id} rating={b.rating} />

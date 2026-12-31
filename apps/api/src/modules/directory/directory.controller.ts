@@ -69,6 +69,12 @@ export class DirectoryController {
     return this.directory.detail(id);
   }
 
+  @Get('branches/:id')
+  @Contract({ response: businessDetail, auth: false })
+  branch(@Param('id', IdParam) id: string) {
+    return this.directory.branch(id);
+  }
+
   @Get('businesses/:id/reviews')
   @Contract({ response: page(reviewView), auth: false })
   async reviews(@Param('id', IdParam) id: string, @Query(new Zod(pageQuery)) q: z.output<typeof pageQuery>) {

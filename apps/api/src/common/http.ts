@@ -25,10 +25,35 @@ export interface Principal {
   userId: string;
   sessionId: string;
 }
-export type AppRequest = Request & { traceId: string; principal?: Principal };
+/** Someone who verified a phone number for bookings without an account. */
+export interface Guest {
+  guestId: string;
+  phone: string;
+}
+/** Whoever is acting on a customer booking: an account or a guest. */
+export type Party = Principal | Guest;
+export type AppRequest = Request & { traceId: string; principal?: Principal; guest?: Guest };
 
 export const IS_PUBLIC = 'isPublic';
 export const Public = () => SetMetadata(IS_PUBLIC, true);
+export const GUEST_OK = 'guestOk';
+/** The route also accepts a guest session. It must check ownership through the party, never the user alone. */
+export const GuestOk = () => SetMetadata(GUEST_OK, true);
+export const CurrentParty = createParamDecorator((_: unknown, ctx: ExecutionContext): Party => {
+  const r = ctx.switchToHttp().getRequest<AppRequest>();
+  const p = r.principal ?? r.guest;
+  if (!p) throw new AppError('UNAUTHENTICATED', 'Please sign in');
+  return p;
+});
+/** Required on writes that must not happen twice when a phone retries. */
+export const IdempotencyKey = createParamDecorator((_: unknown, ctx: ExecutionContext): string => {
+  const key = ctx.switchToHttp().getRequest<AppRequest>().header('idempotency-key');
+  if (!key || !/^[\w-]{8,100}$/.test(key))
+    throw new AppError('VALIDATION_FAILED', 'Send an Idempotency-Key header', {
+      fieldErrors: { 'idempotency-key': ['Required'] },
+    });
+  return key;
+});
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): Principal => {
   const p = ctx.switchToHttp().getRequest<AppRequest>().principal;
   if (!p) throw new AppError('UNAUTHENTICATED', 'Please sign in');
@@ -124,6 +149,7 @@ export class ErrorFilter implements ExceptionFilter {
       status = e.status;
       error = { code: e.code, message: e.message, ...e.extra, traceId: req.traceId };
       if (e.extra.retryAfterSeconds) res.setHeader('Retry-After', e.extra.retryAfterSeconds);
+      if (status >= 500) this.log.warn({ traceId: req.traceId, code: e.code }, e.message);
     } else if (e instanceof HttpException && e.getStatus() < 500) {
       status = e.getStatus();
       const code: ErrorCode = status === 404 ? 'NOT_FOUND' : 'MALFORMED_REQUEST';

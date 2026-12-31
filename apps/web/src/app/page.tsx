@@ -1,14 +1,16 @@
 'use client';
-import type { CategoryView, ListingView, Page } from '@kramik/shared';
+import type { BookingListItem, CategoryView, ListingView, Page } from '@kramik/shared';
 import { useQuery } from '@tanstack/react-query';
 import { BellRing, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { BookingRow } from '@/components/booking/list-item';
 import { CategoryIcon, ListingCard } from '@/components/listing';
 import { PlacePicker, useSavedPlace } from '@/components/place-picker';
 import { useT } from '@/components/providers';
 import { Badge, Button, buttonClass, Failure, Field, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
+import { useParty } from '@/lib/hooks';
 
 function QueueExample() {
   const { t } = useT();
@@ -39,6 +41,33 @@ function QueueExample() {
   );
 }
 
+/** A shortcut back to a booking in progress. */
+function Active() {
+  const { t } = useT();
+  const { known } = useParty();
+  const q = useQuery({
+    queryKey: ['my-bookings', 'home'],
+    queryFn: () => api<Page<BookingListItem>>('/me/bookings?scope=active&limit=2'),
+    enabled: known,
+  });
+  if (!q.data?.items.length) return null;
+  return (
+    <section aria-labelledby="active" className="border-b border-line bg-brand-soft">
+      <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
+        <h2 id="active" className="text-sm font-medium text-brand-dark">
+          {t('activeBooking')}
+        </h2>
+        <ul className="divide-y divide-line">
+          {q.data.items.map((b) => (
+            <li key={b.id}>
+              <BookingRow b={b} now={q.dataUpdatedAt} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
 function Nearby() {
   const { t } = useT();
   const place = useSavedPlace();
@@ -81,6 +110,7 @@ export default function HomePage() {
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api<CategoryView[]>('/categories') });
   return (
     <>
+      <Active />
       <section className="relative overflow-hidden border-b border-line">
         <div aria-hidden className="hero-grid absolute inset-0" />
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 md:grid-cols-[1.2fr_1fr] md:py-24">

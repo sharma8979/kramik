@@ -93,7 +93,7 @@ beforeAll(async () => {
   await admin.signIn(reviewer, redis);
   const user = await db.user.findUniqueOrThrow({ where: { phone: reviewer } });
   await db.membership.create({ data: { userId: user.id, roleId: seedId('role:platform_admin') } });
-}, 30_000);
+});
 afterAll(async () => {
   await api.app.close();
   await db.$disconnect();

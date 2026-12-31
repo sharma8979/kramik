@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { distance, hoursText, money } from '@/lib/format';
 import { useT } from './providers';
-import { Badge, cn } from './ui';
+import { Badge, buttonClass, cn } from './ui';
 
 const icons: Record<string, LucideIcon> = {
   scissors: Scissors,
@@ -83,6 +83,16 @@ export function OpenState({
     </span>
   );
 }
+/** The wait for someone joining now. Never a guess: without a running queue it says so. */
+export function Wait({ wait }: { wait: ListingView['wait'] }) {
+  const { t } = useT();
+  if (!wait) return <span>{t('waitUnknown')}</span>;
+  return (
+    <span className="font-medium text-ink tabular-nums">
+      {wait.toMin <= 5 ? t('waitNone') : t('waitRange', { a: wait.fromMin, b: wait.toMin })}
+    </span>
+  );
+}
 export function ListingCard({ item }: { item: ListingView }) {
   const { t, lang } = useT();
   const category = (lang === 'hi' && item.category.nameHi) || item.category.name;
@@ -119,10 +129,19 @@ export function ListingCard({ item }: { item: ListingView }) {
           <Rating rating={item.rating} />
           {item.teamCount > 0 && <span>{t('professionals', { n: item.teamCount })}</span>}
         </div>
-        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-strong">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-strong">
           {item.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
-          {t('waitUnknown')}
-        </p>
+          {item.categoryOpen ? <Wait wait={item.wait} /> : <span>{t('categoryLater')}</span>}
+          {item.categoryOpen && (
+            <Link
+              href={`/book/${item.branchId}`}
+              aria-label={t('bookAt', { name: item.name })}
+              className={buttonClass('secondary', 'relative z-1 ml-auto')}
+            >
+              {t('bookNow')}
+            </Link>
+          )}
+        </div>
       </div>
     </article>
   );

@@ -10,7 +10,11 @@ export const indianMobile = z
 export const language = z.enum(['en', 'hi']);
 export const uuid = z.uuid();
 
-export const otpRequestInput = z.object({ phone: indianMobile });
+export const otpRequestInput = z.object({
+  phone: indianMobile,
+  /** A GUEST code can only open a guest session, never an account. */
+  purpose: z.enum(['LOGIN', 'GUEST']).default('LOGIN'),
+});
 export const otpRequestOutput = z.object({
   challengeId: uuid,
   expiresInSeconds: z.number().int(),

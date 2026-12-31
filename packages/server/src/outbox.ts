@@ -20,12 +20,14 @@ export const emit = (tx: Tx, event: DomainEvent) => tx.outboxEvent.create({ data
 export async function dispatchOutbox(
   db: Db,
   deliver: (e: OutboxEvent) => Promise<void>,
-  opts: { batch?: number; maxAttempts: number },
+  /** `only` limits a dispatcher to some aggregate types; without it, every event is taken. */
+  opts: { batch?: number; maxAttempts: number; only?: string[] },
 ): Promise<{ delivered: number; failed: number }> {
   return withTx(db, async (tx) => {
     const ids = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM outbox_events
       WHERE processed_at IS NULL AND dead_at IS NULL AND available_at <= now()
+        AND (${opts.only ?? null}::text[] IS NULL OR aggregate_type = ANY(${opts.only ?? null}::text[]))
       ORDER BY created_at LIMIT ${opts.batch ?? 50} FOR UPDATE SKIP LOCKED`;
     const rows = await tx.outboxEvent.findMany({
       where: { id: { in: ids.map((r) => r.id) } },

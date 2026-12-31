@@ -10,8 +10,14 @@ import { AuthService, type Tokens } from './auth.service';
 
 export const cookieNames = (deployed: boolean) =>
   deployed
-    ? { access: '__Host-kramik_at', refresh: '__Secure-kramik_rt' }
-    : { access: 'kramik_at', refresh: 'kramik_rt' };
+    ? { access: '__Host-kramik_at', refresh: '__Secure-kramik_rt', guest: '__Host-kramik_gt' }
+    : { access: 'kramik_at', refresh: 'kramik_rt', guest: 'kramik_gt' };
+export const cookieOptions = (deployed: boolean, path = '/'): CookieOptions => ({
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: deployed,
+  path,
+});
 
 @ApiTags('auth')
 @Public()
@@ -29,7 +35,7 @@ export class AuthController {
   @HttpCode(200)
   @Contract({ body: otpRequestInput, response: otpRequestOutput, auth: false })
   request(@Body(new Zod(otpRequestInput)) body: z.output<typeof otpRequestInput>, @Ip() ip: string) {
-    return this.auth.requestOtp(body.phone, ip);
+    return this.auth.requestOtp(body.phone, ip, body.purpose);
   }
 
   @Post('otp/verify')
@@ -65,7 +71,7 @@ export class AuthController {
     return typeof v === 'string' ? v : undefined;
   }
   private options(path: string): CookieOptions {
-    return { httpOnly: true, sameSite: 'lax', secure: this.config.deployed, path };
+    return cookieOptions(this.config.deployed, path);
   }
   private set(res: Response, t: Tokens) {
     // The access cookie outlives its server-side expiry so the client can tell "expired" from "signed out".

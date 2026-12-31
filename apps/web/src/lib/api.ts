@@ -16,6 +16,7 @@ const send = (path: string, init: RequestInit) =>
       'x-kramik-client': 'web',
       // The browser must set the multipart boundary itself.
       ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
+      ...(init.headers as Record<string, string> | undefined),
     },
     signal: AbortSignal.timeout(init.body instanceof FormData ? 60_000 : 15_000),
   });
@@ -45,10 +46,14 @@ async function unwrap<T>(res: Response): Promise<T> {
 const asApiError = (e: unknown): never => {
   throw e instanceof ApiError ? e : new ApiError(0, {});
 };
-/** Status 0 = network failure: callers must treat the outcome of a write as unknown, never as success. */
-export const api = <T>(path: string, method = 'GET', body?: unknown): Promise<T> =>
+/**
+ * Status 0 = network failure: callers must treat the outcome of a write as unknown, never as success. Repeating the
+ * same write with the same `key` is safe: the server returns the first result instead of doing it twice.
+ */
+export const api = <T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> =>
   request(path, {
     method,
+    headers: key ? { 'idempotency-key': key } : undefined,
     body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
   })
     .then((r) => unwrap<T>(r))
@@ -58,8 +63,10 @@ export const api = <T>(path: string, method = 'GET', body?: unknown): Promise<T>
 export async function download(path: string, name: string) {
   const res = await request(path, { method: 'GET' }).catch(asApiError);
   if (!res.ok) await unwrap(res);
-  const url = URL.createObjectURL(await res.blob());
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  a.click();
+  saveFile(await res.blob(), name);
+}
+export function saveFile(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

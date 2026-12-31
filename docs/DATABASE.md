@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 57 models; most have no application code yet. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql) and [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql).
+PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 57 models; most have no application code yet. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql) , [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql), [0004_booking_and_queue](../prisma/migrations/0004_booking_and_queue/migration.sql) and [0005_public_wait](../prisma/migrations/0005_public_wait/migration.sql).
 
 ```mermaid
 erDiagram
@@ -37,10 +37,23 @@ The diagram shows the main relations only. The schema file is authoritative.
 | Completed means it was started and has an end time                       | Check                                |
 | One active PIN per booking, one active version per service               | Partial unique index                 |
 | A business has one open verification case                                | Partial unique index                 |
+| A resource serves one customer at a time                                 | Partial unique index                 |
+| A booking has one open waitlist entry, and that entry one open offer     | Partial unique indexes               |
+| A cancellation fee never exceeds the price                               | Check                                |
 | Refunds cannot exceed the payment                                        | Trigger                              |
 | Audit, service, payment and refund events cannot be edited or deleted    | Trigger                              |
 
-Two SQL functions are the only source for their answers: `effective_policy_id(branch)` gives the rules in force, and `branch_open_at(branch, time)` says whether a branch is open, counting closures and its time zone.
+These SQL functions are the only source for their answers:
+
+| Function                             | Answers                                                       |
+| ------------------------------------ | ------------------------------------------------------------- |
+| `effective_policy_id(branch)`        | The rules in force                                            |
+| `branch_open_at(branch, time)`       | Whether a branch is open, counting closures and its time zone |
+| `branch_modes(branch)`               | The booking kinds that both the branch and its category allow |
+| `branch_windows(branch, from, to)`   | Opening times as real moments, for each local day             |
+| `branch_wait(branch, stale seconds)` | The public wait, or nothing when the queue is not being run   |
+
+Code that changes bookings, the queue or a branch's set-up locks the branch row first. See [STATE_AND_QUEUE.md](STATE_AND_QUEUE.md).
 
 An expired hold still blocks its slot until its reservation is marked `EXPIRED`, because the constraint cannot depend on the current time. Code that takes capacity must expire old holds first, in the same transaction.
 

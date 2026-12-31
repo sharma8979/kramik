@@ -25,6 +25,7 @@ const schema = z.object({
   OUTBOX_POLL_MS: int(500),
   OUTBOX_MAX_ATTEMPTS: int(8),
   QUEUE_STALE_AFTER_SECONDS: int(900),
+  QUEUE_SWEEP_SECONDS: int(30),
   SMS_ADAPTER: adapter,
   PUSH_ADAPTER: adapter,
   MAPS_ADAPTER: adapter,

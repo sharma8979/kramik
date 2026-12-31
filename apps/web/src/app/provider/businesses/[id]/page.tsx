@@ -303,6 +303,15 @@ function Business() {
                 {x.name}, <span className="font-normal text-muted-strong">{x.locality}</span>{' '}
                 {!x.active && <Badge tone="warn">{t('waitingReview')}</Badge>}
               </h3>
+              {b.status === 'VERIFIED' && x.active && (
+                <Link
+                  href={`/provider/branches/${x.id}/queue`}
+                  className={buttonClass()}
+                  aria-label={`${t('openQueue')}: ${x.name}`}
+                >
+                  {t('openQueue')}
+                </Link>
+              )}
               <Link
                 href={`/provider/branches/${x.id}`}
                 className={buttonClass('secondary')}

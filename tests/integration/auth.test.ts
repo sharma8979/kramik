@@ -7,7 +7,7 @@ let api: Awaited<ReturnType<typeof startApi>>;
 beforeAll(async () => {
   await redis.connect();
   api = await startApi();
-}, 30_000); // starts the API and signs users in; 5 s is too tight on a busy machine
+});
 afterAll(async () => {
   await api.app.close();
   await db.$disconnect();

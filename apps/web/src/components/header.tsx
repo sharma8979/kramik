@@ -1,5 +1,5 @@
 'use client';
-import { Building2, Home, Search, Shield, User, WifiOff } from 'lucide-react';
+import { Building2, CalendarCheck, Home, Search, Shield, User, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -17,6 +17,7 @@ export function Header() {
   const links = [
     { href: '/', label: t('home'), icon: Home, show: true },
     { href: '/explore', label: t('explore'), icon: Search, show: true },
+    { href: '/bookings', label: t('bookings'), icon: CalendarCheck, show: true },
     {
       href: '/provider',
       label: t('business'),
@@ -104,7 +105,7 @@ export function Header() {
             href={href}
             aria-current={isAt(href) ? 'page' : undefined}
             className={cn(
-              'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-strong',
+              'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-strong',
               isAt(href) && 'font-medium text-brand-dark',
             )}
           >
