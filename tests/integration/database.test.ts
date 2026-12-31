@@ -274,3 +274,7 @@ describe('outbox', () => {
     expect(got.map((g) => g.aggregateId)).toEqual([e.aggregateId]);
   });
 });
+
+it('does not compile short queries to machine code', async () => {
+  expect(await db.$queryRaw`SHOW jit`).toEqual([{ jit: 'off' }]);
+});

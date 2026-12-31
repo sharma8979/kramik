@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 57 models; most have no application code yet. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql) , [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql), [0004_booking_and_queue](../prisma/migrations/0004_booking_and_queue/migration.sql) and [0005_public_wait](../prisma/migrations/0005_public_wait/migration.sql).
+PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 58 models; those for payment, reviews and complaints have no application code yet. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql), [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql), [0004_booking_and_queue](../prisma/migrations/0004_booking_and_queue/migration.sql), [0005_public_wait](../prisma/migrations/0005_public_wait/migration.sql) and [0006_service_and_messages](../prisma/migrations/0006_service_and_messages/migration.sql).
 
 ```mermaid
 erDiagram
@@ -39,6 +39,10 @@ The diagram shows the main relations only. The schema file is authoritative.
 | A business has one open verification case                                | Partial unique index                 |
 | A resource serves one customer at a time                                 | Partial unique index                 |
 | A booking has one open waitlist entry, and that entry one open offer     | Partial unique indexes               |
+| Starting without a PIN always has a reason, and only then                | Check                                |
+| PIN tries stay within the limit; a used PIN is never also revoked        | Checks                               |
+| A message and a push device belong to one person, customer or guest      | Checks                               |
+| A job has one open price at a time                                       | Partial unique index                 |
 | A cancellation fee never exceeds the price                               | Check                                |
 | Refunds cannot exceed the payment                                        | Trigger                              |
 | Audit, service, payment and refund events cannot be edited or deleted    | Trigger                              |

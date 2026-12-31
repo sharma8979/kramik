@@ -8,6 +8,7 @@ import { StatusOf } from '@/components/booking/track';
 import { api, ApiError } from '@/lib/api';
 import { clock, clockRange, dayAndTime } from '@/lib/format';
 import { useSave } from '@/lib/hooks';
+import { Finish, Priority, Start } from './serve';
 import { useT } from '../providers';
 import { Alert, Badge, Button, Check, Choice, Failure, Field, Modal, Select, Skeleton } from '../ui';
 
@@ -26,7 +27,7 @@ export function useQueueAction(branchId: string, after?: () => void) {
     after?.();
   });
 }
-const useAct = ({ e, board, onClose }: P) => {
+export const useAct = ({ e, board, onClose }: P) => {
   const save = useQueueAction(board.branch.id, onClose);
   return {
     ...save,
@@ -212,6 +213,8 @@ const VIEWS = {
   assign: ['assignAction', Assign],
   reschedule: ['changeTime', Reschedule],
   cancel: ['cancelBooking', Cancel],
+  priority: ['priorityAction', Priority],
+  start: ['startCare', Start],
 } as const;
 function More(p: P) {
   const { t } = useT();
@@ -252,6 +255,20 @@ function More(p: P) {
           {t('changeTime')}
         </Button>
       )}
+      {before && today && board.canPrioritise && (
+        <>
+          {(e.status === 'WAITING' || e.arrivedAt) && !e.priority && (
+            <Button variant="secondary" className={row} onClick={() => setView('priority')}>
+              {t('priorityAction')}
+            </Button>
+          )}
+          {e.canServe && (
+            <Button variant="secondary" className={row} onClick={() => setView('start')}>
+              {t('startCare')}
+            </Button>
+          )}
+        </>
+      )}
       <Button variant="secondary" className={row} onClick={() => setView('cancel')}>
         {t('cancelBooking')}
       </Button>
@@ -260,17 +277,27 @@ function More(p: P) {
   );
 }
 
+const TITLES = {
+  more: 'actionsFor',
+  noShow: 'noShowTitle',
+  start: 'startTitle',
+  finish: 'finishTitle',
+} as const;
+const BODIES = { more: More, noShow: NoShow, start: Start, finish: Finish };
+
 /** `first`: the large button at the top already calls this customer. */
 export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: boolean }) {
   const { t, lang, err } = useT();
-  const [open, setOpen] = useState<'more' | 'noShow' | null>(null);
+  const [open, setOpen] = useState<'more' | 'noShow' | 'start' | 'finish' | null>(null);
   const close = () => setOpen(null);
   const act = useAct({ e, board, now, onClose: close });
   const tz = board.branch.timezone;
   const at = (iso: string) => clock(iso, lang, tz);
   const called = e.status === 'CALLED';
   const graceOver = !!e.graceDeadline && Date.parse(e.graceDeadline) <= now;
+  const serving = e.status === 'IN_SERVICE';
   const before = e.status === 'SCHEDULED' || e.status === 'WAITING';
+  const Body = open && BODIES[open];
   const label = (what: string) => `${what}: ${t('tokenNo', { n: e.token })}`;
   return (
     <article className="flex flex-wrap items-start gap-x-5 gap-y-3 py-5">
@@ -282,7 +309,8 @@ export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: bo
         <h3 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-medium">
           {e.customer || t(`source_${e.source}`)}
           <StatusOf status={e.status} />
-          {e.arrivedAt && <Badge tone="ok">{t('hasArrived')}</Badge>}
+          {e.arrivedAt && e.status !== 'IN_SERVICE' && <Badge tone="ok">{t('hasArrived')}</Badge>}
+          {e.priority && <Badge tone="warn">{t('priorityBadge')}</Badge>}
         </h3>
         <p>
           {e.services.join(', ')}{' '}
@@ -292,6 +320,8 @@ export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: bo
           {[
             e.scheduledStart ? t('appointmentAt', { time: at(e.scheduledStart) }) : t('inQueue'),
             before && e.low && e.high && t('expectedAt', { range: clockRange(e.low, e.high, lang, tz) }),
+            e.startedAt && t('startedAt', { time: at(e.startedAt) }),
+            e.startedAt && e.end && t('usuallyEnds', { time: at(e.end) }),
             e.resources.join(', '),
             t(`source_${e.source}`),
             e.reference,
@@ -317,9 +347,28 @@ export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: bo
           </div>
         )}
       </div>
-      {board.canOperate && e.status !== 'IN_SERVICE' && (
+      {(board.canOperate || (e.canServe && (called || serving))) && (
         <div className="flex flex-wrap gap-2">
-          {e.callable && !first && (
+          {called && e.canServe && (
+            <Button
+              aria-haspopup="dialog"
+              aria-label={label(t('startService'))}
+              variant={e.arrivedAt ? 'primary' : 'secondary'}
+              onClick={() => setOpen('start')}
+            >
+              {t('startService')}
+            </Button>
+          )}
+          {serving && e.canServe && (
+            <Button
+              aria-haspopup="dialog"
+              aria-label={label(t('finishService'))}
+              onClick={() => setOpen('finish')}
+            >
+              {t('finishService')}
+            </Button>
+          )}
+          {board.canOperate && e.callable && !first && (
             <Button
               busy={act.busy}
               aria-label={t('callNext', { n: e.token })}
@@ -328,9 +377,10 @@ export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: bo
               {t('callAction')}
             </Button>
           )}
-          {called && !e.arrivedAt && (
+          {board.canOperate && called && !e.arrivedAt && (
             <>
               <Button
+                variant="secondary"
                 busy={act.busy}
                 aria-label={label(t('arriveAction'))}
                 onClick={() => act.act('check-in')}
@@ -348,26 +398,20 @@ export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: bo
               </Button>
             </>
           )}
-          <Button
-            variant="secondary"
-            aria-haspopup="dialog"
-            aria-label={label(t('more'))}
-            onClick={() => setOpen('more')}
-          >
-            {t('more')}
-          </Button>
+          {board.canOperate && !serving && (
+            <Button
+              variant="secondary"
+              aria-haspopup="dialog"
+              aria-label={label(t('more'))}
+              onClick={() => setOpen('more')}
+            >
+              {t('more')}
+            </Button>
+          )}
         </div>
       )}
-      <Modal
-        title={t(open === 'noShow' ? 'noShowTitle' : 'actionsFor', { n: e.token })}
-        open={!!open}
-        onClose={close}
-      >
-        {open === 'noShow' ? (
-          <NoShow e={e} board={board} now={now} onClose={close} />
-        ) : (
-          <More e={e} board={board} now={now} onClose={close} />
-        )}
+      <Modal title={t(open ? TITLES[open] : 'actionsFor', { n: e.token })} open={!!open} onClose={close}>
+        {Body && <Body e={e} board={board} now={now} onClose={close} />}
       </Modal>
     </article>
   );

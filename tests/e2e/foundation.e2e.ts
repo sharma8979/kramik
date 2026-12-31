@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { ADMIN, as, checkLayout, CUSTOMER, newPhone, OWNER, setHindi, signIn } from './helpers';
+import { expect } from '@playwright/test';
+import { ADMIN, as, checkLayout, CUSTOMER, newPhone, OWNER, setHindi, signIn, test } from './helpers';
 
 test('home lists categories from the database', async ({ page }) => {
   await page.goto('/');

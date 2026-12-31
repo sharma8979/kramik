@@ -10,7 +10,9 @@ import { StatusOf } from './track';
 export function BookingRow({ b, now }: { b: BookingListItem; now: number }) {
   const { t, lang } = useT();
   const when = b.scheduledStart
-    ? dayAndTime(b.scheduledStart, lang, b.timezone, now, t)
+    ? b.mode === 'DROP_OFF'
+      ? `${dayText(dayKey(b.scheduledStart, b.timezone), lang)}, ${t('dropOffShort')}`
+      : dayAndTime(b.scheduledStart, lang, b.timezone, now, t)
     : `${dayText(dayKey(b.createdAt, b.timezone), lang)}, ${t('inQueue')}`;
   return (
     <article className="relative flex items-center gap-4 py-5">
@@ -23,7 +25,7 @@ export function BookingRow({ b, now }: { b: BookingListItem; now: number }) {
           {b.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
         </h3>
         <p className="tabular-nums">
-          {when} · {t('tokenNo', { n: b.token })}
+          {when} · {t(b.mode === 'DROP_OFF' ? 'jobNo' : 'tokenNo', { n: b.token })}
         </p>
         <p className="text-muted-strong">
           {b.services.map((s) => (lang === 'hi' && s.nameHi) || s.name).join(', ')}

@@ -10,8 +10,10 @@ import {
   type BoardBooking,
   type Config,
   type Db,
+  type Reach,
+  type Rights,
 } from '@kramik/server';
-import type { BoardView, CalendarView } from '@kramik/shared';
+import type { ActivityView, BoardView, CalendarView, NoticeType, PolicyRules } from '@kramik/shared';
 import { AccessService } from '../../common/access.service';
 import { CONFIG, DB } from '../../common/tokens';
 
@@ -19,7 +21,12 @@ const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
 const at = (ms: number) => new Date(ms).toISOString();
 
 /** Enough to greet someone, not enough to identify them: "Asha K.", or the end of a phone number. */
-function customerLabel({ row: b }: BoardBooking): string {
+export function customerLabel(b: {
+  walkInLabel: string | null;
+  attendee: { name: string } | null;
+  customer: { name: string | null; phone: string | null } | null;
+  guestSession: { verifiedPhone: string } | null;
+}): string {
   const name = b.attendee?.name ?? b.customer?.name ?? b.walkInLabel;
   if (name) {
     const [first, ...rest] = name.trim().split(/\s+/);
@@ -51,13 +58,15 @@ export class QueueService {
           where: { branchId, staff: { membership: { userId, status: 'ACTIVE' } } },
           select: { id: true, staffId: true },
         });
-    return { canOperate: permissions.has('queue.operate'), own };
+    return { canOperate: permissions.has('queue.operate'), own, permissions };
   }
   private reserved = (b: BoardBooking) => b.row.resourceReservations.map((r) => r.resourceId);
 
   /** Worked out fresh on every read, so "call now" is never based on an old forecast. */
   async board(userId: string, branchId: string, date?: string): Promise<BoardView> {
-    const { canOperate, own } = await this.scope(userId, branchId);
+    const { canOperate, own, permissions } = await this.scope(userId, branchId);
+    const verify = permissions.has('service.verify');
+    const rulesOf = (b: BoardBooking) => b.row.policyVersion.rules as unknown as PolicyRules;
     const board = await loadBoard(this.db, branchId, { at: date });
     const plan = planBoard(board);
     const ready = callable(board, plan);
@@ -88,6 +97,7 @@ export class QueueService {
           ok,
           blocked: a && !a.feasible ? a.reason : null,
           ids: ok?.resourceIds ?? this.reserved(x),
+          running: board.resources.flatMap((r) => r.busy).find((b) => b.bookingId === x.row.id),
         };
       })
       .filter(
@@ -116,25 +126,27 @@ export class QueueService {
         bookable: s.listed ? (s.categoryStatus === 'ENABLED' ? null : 'CATEGORY_CLOSED') : 'NOT_LISTED',
       },
       canOperate,
+      canExcept: permissions.has('service.start_exception'),
+      canPrioritise: permissions.has('clinical.override'),
       date: s.date,
       today: s.today,
       now: s.now.toISOString(),
       version: s.queueVersion,
-      entries: rows.map(({ row, request, ok, blocked, ids }) => ({
+      entries: rows.map(({ row, request, ok, blocked, ids, running }) => ({
         bookingId: row.id,
         reference: row.reference,
         token: row.queueEntry!.tokenNumber,
         status: row.status,
         mode: row.mode as 'FIXED' | 'LIVE_QUEUE',
         source: row.source,
-        customer: customerLabel({ row, request }),
+        customer: customerLabel(row),
         services: row.bookingItems.map((i) => i.serviceVersion.service.name),
         durationMin: request.durationMs / 60_000,
         scheduledStart: iso(row.scheduledStart),
         start: ok ? at(ok.start) : null,
         low: ok ? at(ok.startLow) : null,
         high: ok ? at(ok.startHigh) : null,
-        end: ok ? at(ok.end) : null,
+        end: running || ok ? at((running ?? ok)!.end) : null,
         blocked,
         resources: ids.flatMap((id) => nameOf.get(id) ?? []),
         preferredStaffId: row.preferredStaffId,
@@ -145,6 +157,19 @@ export class QueueService {
         callSeenAt: iso(row.callSeenAt),
         graceDeadline: iso(row.graceDeadline),
         startedAt: iso(row.startedAt),
+        canServe:
+          verify && (canOperate || !!own?.some((r) => this.reserved({ row, request }).includes(r.id))),
+        pinRequired: rulesOf({ row, request }).pin.required,
+        noPhone: !row.customerId && !row.guestSessionId,
+        priority: canOperate && row.queueEntry!.priority,
+        totalMinor: row.totalAmountMinor,
+        priceOpen: row.bookingItems.some((i) => i.serviceVersion.pricingMode !== 'FIXED'),
+        maxTotalMinor: row.bookingItems.some((i) => i.serviceVersion.pricingMode === 'QUOTE')
+          ? null
+          : row.bookingItems.reduce(
+              (n, i) => n + (i.serviceVersion.maxPriceMinor ?? i.acceptedPriceMinor),
+              0,
+            ),
       })),
       finished: { completed: count('COMPLETED'), cancelled: count('CANCELLED'), noShow: count('NO_SHOW') },
       resources: board.resources.map((r) => {
@@ -227,7 +252,7 @@ export class QueueService {
                   endAt: at(p.end),
                   bookingId: x?.row.id ?? null,
                   token: x?.row.queueEntry!.tokenNumber ?? null,
-                  customer: x ? customerLabel(x) : null,
+                  customer: x ? customerLabel(x.row) : null,
                   status: x?.row.status ?? null,
                 };
               }),
@@ -259,6 +284,79 @@ export class QueueService {
     });
     return b;
   }
+  /**
+   * Who may start or finish this booking: people who run the queue, or the professional it was called to. Whether it
+   * really is theirs is checked again under the lock.
+   */
+  async servable(userId: string, bookingId: string): Promise<{ reach: Reach; rights: Rights }> {
+    const b = await this.db.booking.findUnique({ where: { id: bookingId } });
+    if (!b) throw notFound('Booking');
+    const { permissions } = await this.access
+      .requireBranch(userId, b.branchId, 'service.verify')
+      .catch((e: unknown) => {
+        throw e instanceof AppError && e.code === 'NOT_FOUND' ? notFound('Booking') : e;
+      });
+    const own = await this.db.resource.findMany({
+      where: { branchId: b.branchId, staff: { membership: { userId, status: 'ACTIVE' } } },
+      select: { id: true },
+    });
+    return {
+      reach: permissions.has('queue.operate') ? { all: true } : { resourceIds: own.map((r) => r.id) },
+      rights: {
+        except: permissions.has('service.start_exception'),
+        clinical: permissions.has('clinical.override'),
+      },
+    };
+  }
+
+  /** What has just happened, and which customers no message could reach. */
+  async activity(userId: string, branchId: string): Promise<ActivityView> {
+    await this.access.requireBranch(userId, branchId, 'queue.view');
+    const [events, dead] = await Promise.all([
+      this.db.serviceEvent.findMany({
+        where: { booking: { branchId }, type: { notIn: ['PIN_ISSUED'] } },
+        orderBy: { recordedAt: 'desc' },
+        take: 20,
+        include: {
+          booking: {
+            include: {
+              queueEntry: { select: { tokenNumber: true } },
+              attendee: true,
+              customer: true,
+              guestSession: true,
+            },
+          },
+        },
+      }),
+      this.db.notification.findMany({
+        where: {
+          status: 'DEAD',
+          createdAt: { gt: new Date(Date.now() - 12 * 3600_000) },
+          eventType: { in: ['YOUR_TURN', 'CANCELLED', 'RESCHEDULED', 'JOB_READY'] },
+          booking: { branchId, checkedInAt: null },
+        },
+        include: { booking: { include: { queueEntry: { select: { tokenNumber: true } } } } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+    ]);
+    return {
+      items: events.map((e) => ({
+        id: e.id,
+        at: e.recordedAt.toISOString(),
+        type: e.type,
+        by: (e.metadata as { by?: 'CUSTOMER' | 'STAFF' | 'SYSTEM' }).by ?? 'SYSTEM',
+        token: e.booking.queueEntry?.tokenNumber ?? null,
+        customer: customerLabel(e.booking),
+      })),
+      unreached: dead.map((n) => ({
+        bookingId: n.bookingId!,
+        token: n.booking!.queueEntry!.tokenNumber,
+        type: n.eventType as NoticeType,
+      })),
+    };
+  }
+
   /** True when the queue had gone stale, so customers must be told that estimates are back. */
   async wasStale(branchId: string) {
     const b = await this.db.branch.findUniqueOrThrow({ where: { id: branchId } });

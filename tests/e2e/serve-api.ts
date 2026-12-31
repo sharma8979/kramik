@@ -8,14 +8,16 @@ Object.assign(process.env, {
 });
 import { loadConfig } from '@kramik/server';
 import { createApp } from '@kramik/api';
-import { queueConsumers, startWorker, sweep } from '@kramik/worker';
+import { periodicWork, queueConsumers, startWorker } from '@kramik/worker';
 import setup from '../global-setup';
 
 /** API and worker for browser tests: always the disposable *_test database, never the development one. */
 async function main() {
   await setup();
   const config = loadConfig();
-  await startWorker(config, (redis) => queueConsumers(config, redis), { periodic: sweep });
+  await startWorker(config, (redis) => queueConsumers(config, redis), {
+    periodic: (redis) => periodicWork(config, redis),
+  });
   const app = await createApp(config);
   await app.listen(4100, '127.0.0.1');
 }

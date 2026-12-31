@@ -2,7 +2,9 @@
 import type { GuestView, Me } from '@kramik/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useT } from '@/components/providers';
 import { api, ApiError } from './api';
+import { hindiMessage } from './i18n';
 
 /** `null` = signed out. Errors stay errors so an outage is not mistaken for being signed out. */
 export const useMe = () =>
@@ -62,6 +64,7 @@ export const useOnline = () =>
 
 /** Runs one write at a time and exposes field errors from the server, which is the authority. */
 export function useSave<Out>(onSaved?: (out: Out) => void) {
+  const { lang } = useT();
   // The same request keeps its key until it succeeds, so trying again after a lost connection cannot do it twice.
   const last = useRef({ request: '', key: '' });
   const m = useMutation({
@@ -77,8 +80,10 @@ export function useSave<Out>(onSaved?: (out: Out) => void) {
   });
   const fields = m.error instanceof ApiError ? (m.error.body.fieldErrors ?? {}) : {};
   /** Finds "branch.city" for the input named "city" too. */
-  const fieldError = (name: string) =>
-    Object.entries(fields).find(([k]) => k === name || k.endsWith(`.${name}`))?.[1][0];
+  const fieldError = (name: string) => {
+    const said = Object.entries(fields).find(([k]) => k === name || k.endsWith(`.${name}`))?.[1][0];
+    return said && lang === 'hi' ? (hindiMessage(said) ?? said) : said;
+  };
   return {
     save: (path: string, body?: unknown, method = 'POST') => m.mutate({ path, method, body }),
     fieldError,

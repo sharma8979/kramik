@@ -1,6 +1,17 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { seedId } from '../../prisma/seed';
-import { ADMIN, as, checkLayout, CUSTOMER, newPhone, noOverflow, OWNER, setHindi, signIn } from './helpers';
+import {
+  ADMIN,
+  as,
+  checkLayout,
+  CUSTOMER,
+  newPhone,
+  noOverflow,
+  OWNER,
+  setHindi,
+  signIn,
+  test,
+} from './helpers';
 
 const NEEM = `/businesses/${seedId('biz:neem')}`;
 const phoneSize = { width: 390, height: 800 };

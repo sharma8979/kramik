@@ -34,8 +34,8 @@ export const SORTS = ['best', 'nearest', 'wait', 'fastest', 'price', 'rating', '
 export const TRAVEL = { metresPerMinute: 300, detour: 1.3 } as const;
 /** "Available now": someone could start within this many minutes. */
 export const SOON_MINUTES = 10;
-/** What a booking itself can be. HYBRID is only a shop setting that allows both. */
-export const BOOKABLE_MODES = ['LIVE_QUEUE', 'FIXED'] as const;
+/** What a booking itself can be. HYBRID is only a shop setting that allows the first two. */
+export const BOOKABLE_MODES = ['LIVE_QUEUE', 'FIXED', 'DROP_OFF'] as const;
 export const BOOKING_STATUSES = [
   'SCHEDULED',
   'WAITING',
@@ -61,3 +61,21 @@ export const CLOSED_REASONS = [
 ] as const;
 export const DEFER_MINUTES = [10, 20, 30, 45, 60, 90] as const;
 export const RELATIONSHIPS = ['PARENT', 'CHILD', 'PARTNER', 'RELATIVE', 'FRIEND', 'OTHER'] as const;
+/** Why a service began without the customer's PIN. */
+export const START_EXCEPTIONS = ['NO_PHONE', 'DEVICE_PROBLEM', 'DOWNTIME', 'CLINICAL'] as const;
+export const OUTCOMES = ['DONE', 'STOPPED_EARLY'] as const;
+/** Drop-off work, in the order it normally happens. */
+export const JOB_STAGES = [
+  'INTAKE',
+  'INSPECTION',
+  'QUOTED',
+  'APPROVED',
+  'IN_PROGRESS',
+  'DELAYED',
+  'READY',
+  'COLLECTED',
+  'CLOSED',
+] as const;
+export const REMINDER_MINUTES = [30, 15, 5] as const;
+/** "I am here" from a phone counts within this distance of the shop. */
+export const ARRIVAL_METRES = 300;

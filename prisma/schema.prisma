@@ -159,6 +159,25 @@ enum ServiceEventType {
   PIN_FAILED
   PIN_ISSUED
   PRIORITY_CHANGED
+  JOB_UPDATED
+}
+
+enum StartMethod {
+  PIN
+  NOT_REQUIRED
+  EXCEPTION
+}
+
+enum StartException {
+  NO_PHONE
+  DEVICE_PROBLEM
+  DOWNTIME
+  CLINICAL
+}
+
+enum ServiceOutcome {
+  DONE
+  STOPPED_EARLY
 }
 
 enum PaymentState {
@@ -276,6 +295,7 @@ model User {
   language String @default("en")
   status UserStatus @default(ACTIVE)
   preferences Json @default("{}")
+  reminderMinutes Int[] @default([0]) @map("reminder_minutes")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships Membership[] @relation("Membership_user")
@@ -377,6 +397,9 @@ model OtpChallenge {
 model GuestSession {
   id String @id @default(uuid()) @db.Uuid
   verifiedPhone String @map("verified_phone")
+  language String @default("en")
+  reminderMinutes Int[] @default([0]) @map("reminder_minutes")
+  smsConsent ConsentStatus @default(UNSET) @map("sms_consent")
   tokenDigest String @unique @map("token_digest")
   verifiedAt DateTime @map("verified_at") @db.Timestamptz(3)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
@@ -486,6 +509,7 @@ model Branch {
   admissionsPaused Boolean @default(false) @map("admissions_paused")
   displayEnabled Boolean @default(false) @map("display_enabled")
   displayTokenDigest String? @unique @map("display_token_digest")
+  dropOffPerDay Int @default(10) @map("drop_off_per_day")
   queueVersion Int @default(0) @map("queue_version")
   lastQueueHeartbeat DateTime? @map("last_queue_heartbeat") @db.Timestamptz(3)
   active Boolean @default(true)
@@ -578,6 +602,7 @@ model Service {
   bundleItems BundleItem[] @relation("BundleItem_service")
   resourceServices ResourceService[] @relation("ResourceService_service")
   metricAggregates MetricAggregate[] @relation("MetricAggregate_service")
+  duration ServiceDuration?
 
   @@index([branchId, status])
   @@map("services")
@@ -603,6 +628,19 @@ model ServiceVersion {
 
   @@unique([serviceId, version])
   @@map("service_versions")
+}
+
+/// What recent visits really took. Used for estimates, never for the published duration.
+model ServiceDuration {
+  serviceId String @id @map("service_id") @db.Uuid
+  samples Int
+  typicalMin Int @map("typical_min")
+  lowMin Int @map("low_min")
+  highMin Int @map("high_min")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@map("service_durations")
 }
 
 model ServiceBundle {
@@ -762,6 +800,10 @@ model Booking {
   callSeenAt DateTime? @map("call_seen_at") @db.Timestamptz(3)
   graceDeadline DateTime? @map("grace_deadline") @db.Timestamptz(3)
   startedAt DateTime? @map("started_at") @db.Timestamptz(3)
+  startMethod StartMethod? @map("start_method")
+  startException StartException? @map("start_exception")
+  outcome ServiceOutcome?
+  finalAmountMinor Int? @map("final_amount_minor")
   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
   cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
   cancelReason String? @map("cancel_reason")
@@ -871,6 +913,7 @@ model QueueEntry {
   eligibility EligibilityState @default(ELIGIBLE)
   orderKey BigInt @map("order_key")
   notBefore DateTime? @map("not_before") @db.Timestamptz(3)
+  priority Boolean @default(false)
   assignedResourceId String? @map("assigned_resource_id") @db.Uuid
   position Int?
   estimatedStart DateTime? @map("estimated_start") @db.Timestamptz(3)
@@ -973,6 +1016,8 @@ model Notification {
   status NotificationStatus @default(SCHEDULED)
   idempotencyKey String @unique @map("idempotency_key")
   generation Int @default(0)
+  attempts Int @default(0)
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(3)
   readAt DateTime? @map("read_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)

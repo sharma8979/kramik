@@ -39,6 +39,8 @@ it('every route is authenticated unless on the public allow-list', async () => {
     '/guest-sessions',
     '/guest-sessions/current',
     '/shared/{token}',
+    // The waiting-room screen: tokens and counters only, behind a link that cannot be guessed.
+    '/displays/{token}',
     '/health/live',
     '/health/ready',
   ];

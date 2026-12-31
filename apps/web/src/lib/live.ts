@@ -2,7 +2,10 @@
 import { useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 
-type Target = { kind: 'booking' | 'branch'; id: string } | { kind: 'shared'; token: string };
+type Target =
+  | { kind: 'booking' | 'branch'; id: string }
+  | { kind: 'shared' | 'display'; token: string }
+  | { kind: 'inbox' };
 
 /**
  * Asks the page to load again whenever the server says something changed. The message itself carries no data, so a

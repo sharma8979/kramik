@@ -24,6 +24,9 @@ import { AuthController } from './modules/auth/auth.controller';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthService } from './modules/auth/auth.service';
 import { DevController } from './modules/dev/dev.controller';
+import { DisplayController } from './modules/display/display.controller';
+import { NoticesController } from './modules/notices/notices.controller';
+import { JobsController } from './modules/provider/jobs.controller';
 import { DirectoryController } from './modules/directory/directory.controller';
 import { DirectoryService } from './modules/directory/directory.service';
 import { FavouritesController } from './modules/directory/favourites.controller';
@@ -51,6 +54,7 @@ class DirectoryModule {}
     BusinessController,
     SetupController,
     QueueController,
+    JobsController,
     MembersController,
     InvitationsController,
   ],
@@ -66,6 +70,8 @@ class ProviderModule {}
     GuestController,
     SharedController,
     MyBookingsController,
+    NoticesController,
+    DisplayController,
   ],
   providers: [BookingsService, RealtimeService],
 })

@@ -13,14 +13,14 @@ flowchart LR
   A -->|Socket.IO| B
 ```
 
-| Path              | Contains                                                                             | May import                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `packages/shared` | Zod contracts, error codes, roles and permissions                                    | nothing internal                                                           |
-| `packages/domain` | Queue planner and booking lifecycle; pure functions, no I/O                          | nothing internal                                                           |
-| `packages/server` | Config, database, Redis, crypto, audit, outbox, idempotency, SMS, bookings and queue | shared, domain                                                             |
-| `apps/api`        | HTTP modules                                                                         | server, shared, domain                                                     |
-| `apps/worker`     | Outbox dispatch, queue consumers and the timed queue check                           | server, shared                                                             |
-| `apps/web`        | User interface                                                                       | shared only: types from the root, plain lists from `@kramik/shared/values` |
+| Path              | Contains                                                                                                         | May import                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `packages/shared` | Zod contracts, error codes, roles and permissions                                                                | nothing internal                                                           |
+| `packages/domain` | Queue planner, booking and job rules, learned durations, reminders; pure functions, no I/O                       | nothing internal                                                           |
+| `packages/server` | Config, database, Redis, crypto, audit, outbox, idempotency, push and SMS, bookings, queue, service and messages | shared, domain                                                             |
+| `apps/api`        | HTTP modules                                                                                                     | server, shared, domain                                                     |
+| `apps/worker`     | Outbox dispatch, consumers for live updates, offers and messages, the timed queue check and sending              | server, shared                                                             |
+| `apps/web`        | User interface                                                                                                   | shared only: types from the root, plain lists from `@kramik/shared/values` |
 
 ## A request
 
@@ -32,10 +32,10 @@ flowchart LR
 6. The worker claims outbox rows with `FOR UPDATE SKIP LOCKED` and queues them. `consumed_events` makes repeated delivery harmless to the database.
 7. For booking and queue events, the worker publishes to Redis. Every API process passes that on to the pages watching, and they ask the API again. The message carries no personal data.
 
-Every 30 seconds (`QUEUE_SWEEP_SECONDS`) the worker also handles what only time changes: expired holds and offers, no-shows, bookings left from yesterday and drifting estimates.
+Every 30 seconds (`QUEUE_SWEEP_SECONDS`) the worker also handles what only time changes: expired holds and offers, no-shows, bookings left from yesterday, drifting estimates and reminders. Messages that are due go out every second.
 
-PostgreSQL is the source of truth. Uploaded files go through `StorageAdapter`; only a local-folder adapter exists. Redis holds rate limits, queues and the development SMS inbox.
+PostgreSQL is the source of truth. Uploaded files go through `StorageAdapter`; only a local-folder adapter exists. Redis holds rate limits, queues and the development message list.
 
 ## Not built yet
 
-Real provider adapters and the PWA service worker. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
+Real SMS, payment, map and storage adapters, and the installable offline app. `public/sw.js` only receives push messages. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).

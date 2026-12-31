@@ -17,7 +17,7 @@ type Row = {
   businessId: string;
   business: { name: string; verificationStatus: string };
 };
-const view = (b: Row): ProviderBranchView => ({
+const view = (b: Row, modes: Map<string, string[]>): ProviderBranchView => ({
   id: b.id,
   name: b.name,
   locality: b.locality,
@@ -27,6 +27,7 @@ const view = (b: Row): ProviderBranchView => ({
   businessId: b.businessId,
   businessName: b.business.name,
   verificationStatus: b.business.verificationStatus,
+  modes: modes.get(b.id) ?? [],
 });
 
 @ApiTags('provider')
@@ -49,13 +50,19 @@ export class ProviderController {
       include: { business: { select: { name: true, verificationStatus: true } } },
       orderBy: { createdAt: 'asc' },
     });
-    return rows.map(view);
+    const modes = await this.modes(rows);
+    return rows.map((b) => view(b, modes));
   }
 
   @Get(':id')
   @Contract({ response: providerBranchView })
   async one(@CurrentUser() p: Principal, @Param('id', IdParam) id: string) {
     const { branch } = await this.access.requireBranch(p.userId, id, 'queue.view', 'queue.view_assigned');
-    return view(branch);
+    return view(branch, await this.modes([branch]));
+  }
+  private async modes(rows: { id: string }[]) {
+    const found = await this.db.$queryRaw<{ id: string; modes: string[] }[]>`
+      SELECT id, branch_modes(id) modes FROM branches WHERE id = ANY (${rows.map((b) => b.id)}::uuid[])`;
+    return new Map(found.map((m) => [m.id, m.modes]));
   }
 }

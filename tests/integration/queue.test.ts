@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { seedId } from '../../prisma/seed';
 import { config, startApi, type Client } from './helpers';
 import {
+  act,
   actAs,
   board,
   book,
@@ -48,8 +49,7 @@ const open = async (o: Parameters<typeof makeShop>[1] = {}) => {
 };
 const walkIn = (staff: Client, shop: Shop, o: object = {}) =>
   staff.keyed('/provider/walk-ins', { branchId: shop.branchId, serviceIds: [shop.services.cut], ...o });
-const act = (staff: Client, id: string, action: string, body: object = {}) =>
-  staff.post(`/provider/bookings/${id}/${action}`, body);
+
 /** Moves a booking's clock back, as if the given minutes had passed since the call. */
 const callAged = (id: string, minutes: number) =>
   db.$executeRaw`UPDATE bookings SET called_at = called_at - make_interval(mins => ${minutes}::int),

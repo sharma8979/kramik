@@ -1,54 +1,10 @@
 import '../env';
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { createDb } from '@kramik/server';
+import { expect, type Page } from '@playwright/test';
 import { makeShop, RULES, type Shop } from '../integration/shop';
-import { as, checkLayout, newPhone, noOverflow, setHindi } from './helpers';
+import { as, checkLayout, newPhone, noOverflow, setHindi, test } from './helpers';
+import { confirm, db, join, openShop, pick, press, queue, reviewing, verify, visitor } from './shop-pages';
 
-const db = createDb(process.env.DATABASE_URL!);
 test.afterAll(() => db.$disconnect());
-const phoneSize = { width: 390, height: 800 };
-const press = (page: Page, name: string | RegExp) =>
-  page.getByRole('button', { name, exact: typeof name === 'string' }).click();
-const pick = (page: Page, name: string | RegExp) => page.getByRole('radio', { name }).check();
-
-/** Each test has its own shop, so tests running side by side never share a queue. */
-async function openShop(browser: Browser, o: Parameters<typeof makeShop>[1] = {}) {
-  const shop = await makeShop(db, o);
-  const { phone } = await db.user.findUniqueOrThrow({ where: { id: shop.ownerId } });
-  const owner = await as(browser, phone!.replace('+91', ''), queue(shop));
-  await expect(owner.getByRole('heading', { name: 'Today' })).toBeVisible();
-  return { shop, owner };
-}
-const queue = (s: Shop) => `/provider/branches/${s.branchId}/queue`;
-const visitor = async (browser: Browser) => {
-  const page = await (await browser.newContext({ viewport: phoneSize })).newPage();
-  return page;
-};
-async function verify(page: Page, phone: string) {
-  await page.getByLabel('Mobile number').fill(phone);
-  await press(page, 'Send code');
-  await page.getByLabel('6-digit code').fill(await page.getByTestId('dev-code').innerText());
-  await press(page, 'Verify and continue');
-}
-const reviewing = (page: Page) =>
-  expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
-async function confirm(page: Page) {
-  await reviewing(page);
-  await press(page, 'Confirm booking');
-  await page.waitForURL(/\/confirmation$/);
-}
-/** Joins the live queue as someone new, and ends on the live page. */
-async function join(browser: Browser, shop: Shop, service = 'cut') {
-  const page = await visitor(browser);
-  await page.goto(`/book/${shop.branchId}?services=${shop.services[service]}&step=time`);
-  await pick(page, /Join the queue now/);
-  await press(page, 'Continue');
-  await verify(page, newPhone());
-  await confirm(page);
-  await page.getByRole('link', { name: 'Follow your turn' }).click();
-  await expect(page.getByText('Live', { exact: true })).toBeVisible();
-  return page;
-}
 const slots = (page: Page) =>
   page.getByRole('group', { name: /Morning|Afternoon|Evening/ }).getByRole('radio');
 /** Books an appointment tomorrow as a signed-in customer. `n` picks a different time. */
@@ -113,7 +69,6 @@ test('a guest joins from a phone, is called live, and the shop sees it', async (
   await expect(owner.getByRole('button', { name: 'Did not come: Token 1' })).toBeDisabled();
   await press(owner, 'Arrived: Token 1');
   await expect(turn).toContainText('The shop knows you are here.');
-  await expect(owner.getByText('Starting and finishing a service come in the next version.')).toBeVisible();
 
   // No account was made, but the same browser still finds the booking.
   await page.goto('/bookings');
@@ -390,7 +345,7 @@ test('a professional sees only their own customers and cannot run the queue', as
   const pro = await as(browser, user.phone!.replace('+91', ''), queue(shop));
   await expect(pro.getByRole('article')).toHaveCount(1);
   await expect(pro.getByRole('article')).toContainText('For T.');
-  await expect(pro.getByText(/Reception runs the queue/)).toBeVisible();
+  await expect(pro.getByText(/Reception runs/)).toBeVisible();
   await expect(pro.getByRole('button', { name: /Call|More|walk-in/ })).toHaveCount(0);
 });
 

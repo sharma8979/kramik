@@ -39,7 +39,7 @@ export function PolicyNotes({
   estimate,
 }: {
   policy: BookingView['policy'];
-  mode: 'LIVE_QUEUE' | 'FIXED';
+  mode: BookingView['track']['mode'];
   estimate: boolean;
 }) {
   const { t } = useT();
@@ -48,7 +48,7 @@ export function PolicyNotes({
     <ul className="space-y-1.5 text-muted-strong">
       {estimate && <li>{t('priceAtShop')}</li>}
       <li>{t('payAtShopNote')}</li>
-      <li>{t('policyGrace', { n: policy.graceMinutes })}</li>
+      {mode !== 'DROP_OFF' && <li>{t('policyGrace', { n: policy.graceMinutes })}</li>}
       {mode === 'FIXED' && <li>{t('policyCancel', { n: freeUntilMinutesBefore })}</li>}
       {mode === 'FIXED' && lateFeePercent > 0 && <li>{t('policyFee', { n: lateFeePercent })}</li>}
     </ul>

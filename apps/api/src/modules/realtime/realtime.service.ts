@@ -7,6 +7,7 @@ import {
   liveChannel,
   rateLimit,
   type Config,
+  type Db,
   type LiveEvent,
   type LiveMessage,
   type Logger,
@@ -17,16 +18,19 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import { AccessService } from '../../common/access.service';
-import { CONFIG, LOGGER, REDIS } from '../../common/tokens';
+import { CONFIG, DB, LOGGER, REDIS } from '../../common/tokens';
 import type { Party } from '../../common/http';
 import { cookieNames } from '../auth/auth.controller';
 import { AuthService } from '../auth/auth.service';
 import { BookingsService } from '../bookings/bookings.service';
+import { displayBranch } from '../display/display.controller';
 
 const target = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('booking'), id: z.uuid() }),
   z.object({ kind: z.literal('branch'), id: z.uuid() }),
   z.object({ kind: z.literal('shared'), token: z.string().regex(/^[\w-]{40,60}$/) }),
+  z.object({ kind: z.literal('display'), token: z.string().regex(/^[\w-]{40,60}$/) }),
+  z.object({ kind: z.literal('inbox') }),
 ]);
 type Target = z.infer<typeof target>;
 interface Data {
@@ -52,6 +56,7 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
   private timer?: NodeJS.Timeout;
   constructor(
     private readonly host: HttpAdapterHost,
+    @Inject(DB) private readonly db: Db,
     @Inject(CONFIG) private readonly config: Config,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(LOGGER) private readonly log: Logger,
@@ -102,9 +107,11 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
 
   private deliver({ aggregateType, branchId, ...event }: LiveMessage) {
     const rooms =
-      aggregateType === 'booking'
-        ? [`booking:${event.aggregateId}`, `branch:${branchId}`]
-        : [`branch:${branchId}`, `queue:${branchId}`];
+      aggregateType === 'inbox'
+        ? [`inbox:${event.aggregateId}`]
+        : aggregateType === 'booking'
+          ? [`booking:${event.aggregateId}`, `branch:${branchId}`]
+          : [`branch:${branchId}`, `queue:${branchId}`];
     this.io?.to(rooms).emit('event', event);
   }
 
@@ -123,7 +130,18 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
       const { bookingId } = await this.bookings.share(digest(t.token));
       return this.bookingRooms(bookingId, await this.bookings.branchOf(bookingId));
     }
+    if (t.kind === 'display') return [`queue:${await displayBranch(this.db, t.token)}`];
     const p = await this.party(s);
+    if (t.kind === 'inbox') {
+      if ('userId' in p) return [`inbox:user:${p.userId}`];
+      const all = await this.db.guestSession.findMany({
+        where: { verifiedPhone: p.phone },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true },
+      });
+      return all.map((g) => `inbox:guest:${g.id}`);
+    }
     if (t.kind === 'booking') {
       const b = await this.bookings.owned(p, t.id);
       return this.bookingRooms(b.id, b.branchId);
@@ -139,7 +157,7 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
     const parsed = target.safeParse(raw);
     if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Unknown target');
     const t = parsed.data;
-    const key = t.kind === 'shared' ? `shared:${digest(t.token)}` : `${t.kind}:${t.id}`;
+    const key = 'token' in t ? `${t.kind}:${digest(t.token)}` : 'id' in t ? `${t.kind}:${t.id}` : t.kind;
     if (s.data.watching.size >= MAX_TARGETS && !s.data.watching.has(key))
       throw new AppError('RATE_LIMITED', 'Too many live views');
     const rooms = await this.rooms(s, t);

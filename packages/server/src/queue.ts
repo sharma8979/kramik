@@ -51,9 +51,10 @@ export interface BranchState {
 }
 type Loaded = Prisma.BookingGetPayload<{ include: typeof INCLUDE }>;
 const INCLUDE = {
-  bookingItems: { include: { serviceVersion: { include: { service: true } } } },
+  bookingItems: { include: { serviceVersion: { include: { service: { include: { duration: true } } } } } },
   resourceReservations: { where: { status: { in: ['CONFIRMED', 'EXECUTING'] } } },
   queueEntry: true,
+  policyVersion: { select: { rules: true } },
   customer: { select: { name: true, phone: true } },
   guestSession: { select: { verifiedPhone: true } },
   attendee: { select: { name: true } },
@@ -117,15 +118,26 @@ const span = (r: { startAt: Date; endAt: Date }): Interval => ({
   start: r.startAt.getTime(),
   end: r.endAt.getTime(),
 });
+/** Estimates use what recent visits really took, once there are enough of them. Prices and promises never change. */
 const add = (
-  items: { serviceVersion: { durationMin: number; durationLowMin: number; durationHighMin: number } }[],
+  items: {
+    serviceVersion: {
+      durationMin: number;
+      durationLowMin: number;
+      durationHighMin: number;
+      service: { duration: { typicalMin: number; lowMin: number; highMin: number } | null };
+    };
+  }[],
 ) => {
-  const sum = (k: 'durationMin' | 'durationLowMin' | 'durationHighMin') =>
-    items.reduce((n, i) => n + i.serviceVersion[k], 0) * MINUTE;
+  const sum = (
+    published: 'durationMin' | 'durationLowMin' | 'durationHighMin',
+    real: 'typicalMin' | 'lowMin' | 'highMin',
+  ) =>
+    items.reduce((n, { serviceVersion: v }) => n + (v.service.duration?.[real] ?? v[published]), 0) * MINUTE;
   return {
-    durationMs: sum('durationMin'),
-    durationLowMs: sum('durationLowMin'),
-    durationHighMs: sum('durationHighMin'),
+    durationMs: sum('durationMin', 'typicalMin'),
+    durationLowMs: sum('durationLowMin', 'lowMin'),
+    durationHighMs: sum('durationHighMin', 'highMin'),
   };
 };
 
@@ -156,6 +168,8 @@ export async function loadBoard(
     where: {
       branchId,
       id: { not: o.without },
+      // Dropped-off work takes no turn and no time slot; see jobs.ts.
+      mode: { not: 'DROP_OFF' },
       status: { in: ['SCHEDULED', 'WAITING', 'CALLED', 'IN_SERVICE'] },
       queueEntry: { queueDate: new Date(branch.date) },
     },
@@ -296,6 +310,7 @@ export function callable(b: Board, plan = planBoard(b)): Map<string, string[]> {
     const a = plan.get(row.id);
     if (a?.feasible && a.start <= b.now) out.set(row.id, a.resourceIds);
     else if (row.status === 'SCHEDULED' && (row.checkedInAt || request.notBefore! - b.now <= EARLY_CALL_MS)) {
+      const urgent = row.queueEntry!.priority && !!row.checkedInAt;
       const early = planBoard({
         ...b,
         bookings: b.bookings.map((x) =>
@@ -307,7 +322,8 @@ export function callable(b: Board, plan = planBoard(b)): Map<string, string[]> {
         const before = plan.get(id);
         return id === row.id || !before?.feasible || (after.feasible && after.start <= before.start);
       });
-      if (mine?.feasible && mine.start <= b.now && nobodyDelayed) out.set(row.id, mine.resourceIds);
+      if (mine?.feasible && mine.start <= b.now && (urgent || nobodyDelayed))
+        out.set(row.id, mine.resourceIds);
     }
   }
   return out;
@@ -327,7 +343,7 @@ export const boardConfidence = (
 /** Why this shop takes no bookings at all, or none of this kind, right now. */
 export function closedReason(
   b: Board,
-  mode: 'LIVE_QUEUE' | 'FIXED',
+  mode: 'LIVE_QUEUE' | 'FIXED' | 'DROP_OFF',
   staleAfterSeconds: number,
 ): ClosedReason | null {
   const s = b.branch;
@@ -335,10 +351,44 @@ export function closedReason(
   if (s.categoryStatus !== 'ENABLED') return 'CATEGORY_CLOSED';
   if (!s.modes.includes(mode)) return 'MODE_NOT_OFFERED';
   if (s.admissionsPaused) return 'PAUSED';
+  if (mode === 'DROP_OFF') return null;
   if (b.isToday && s.availability === 'FULLY_BOOKED') return 'FULL';
   if (mode === 'FIXED') return b.open.length ? null : 'CLOSED';
   if (!b.open.some((w) => w.start <= b.now && w.end > b.now)) return 'CLOSED';
   return boardConfidence(s, staleAfterSeconds) === 'STALE' ? 'NOT_OPERATING' : null;
+}
+
+export const DROP_OFF_DAYS = 14;
+/** Someone needs at least this long before closing to hand something over. */
+const LAST_DROP_OFF_MS = 30 * MINUTE;
+export interface DropOffDay {
+  date: string;
+  from: Date;
+  to: Date;
+  /** Places left for customers booking online. */
+  left: number;
+}
+/** Opening times and free places for dropped-off work on the coming days, or on one day. */
+export async function dropOffDays(
+  db: Db | Tx,
+  b: Pick<BranchState, 'id' | 'now' | 'today'>,
+  day?: string,
+): Promise<DropOffDay[]> {
+  const from = day ?? b.today;
+  const latest = new Date(b.now.getTime() + LAST_DROP_OFF_MS);
+  return db.$queryRaw<DropOffDay[]>`
+    SELECT d.day::text date, GREATEST(d.opens, ${b.now}::timestamptz) "from", d.closes "to",
+      GREATEST(0, d.places - (
+        SELECT count(*) FROM bookings k JOIN queue_entries q ON q.booking_id = k.id
+        WHERE k.branch_id = d.id AND k.mode = 'DROP_OFF' AND k.status IN ('SCHEDULED','IN_SERVICE','COMPLETED')
+          AND q.queue_date = d.day))::int AS left
+    FROM (
+      SELECT br.id, br.drop_off_per_day places, (w.start_at AT TIME ZONE br.timezone)::date AS day,
+        min(w.start_at) opens, max(w.end_at) closes
+      FROM branches br, branch_windows(br.id, ${from}::date,
+        LEAST(${from}::date + ${day ? 0 : DROP_OFF_DAYS - 1}::int, ${b.today}::date + ${DROP_OFF_DAYS - 1}::int)) w
+      WHERE br.id = ${b.id}::uuid GROUP BY br.id, 3) d
+    WHERE d.closes > ${latest}::timestamptz ORDER BY d.day`;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -411,14 +461,14 @@ export async function recalculate(
   const b = await loadBoard(tx, branchId);
   const services = await tx.service.findMany({
     where: { branchId, status: 'ACTIVE' },
-    include: { serviceVersions: { where: { active: true } } },
+    include: { serviceVersions: { where: { active: true } }, duration: true },
   });
   const probes = services.flatMap((s) =>
     s.serviceVersions.map((v): PlannerRequest => ({
       id: `next:${s.id}`,
       orderKey: Number.MAX_SAFE_INTEGER,
       serviceIds: [s.id],
-      ...add([{ serviceVersion: v }]),
+      ...add([{ serviceVersion: { ...v, service: s } }]),
       requiredTypes: v.requiredResourceTypes,
     })),
   );

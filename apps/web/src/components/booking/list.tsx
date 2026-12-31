@@ -78,7 +78,7 @@ function LinkGuest() {
   );
 }
 export function BookingList({ showDevInbox }: { showDevInbox: boolean }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const qc = useQueryClient();
   const party = useParty();
   const scope = useSearchParams().get('scope') === 'past' ? 'past' : 'active';
@@ -100,7 +100,7 @@ export function BookingList({ showDevInbox }: { showDevInbox: boolean }) {
               body={t('guestBody')}
               showDevInbox={showDevInbox}
               onCode={async (v) => {
-                qc.setQueryData(['guest'], await api('/guest-sessions', 'POST', v));
+                qc.setQueryData(['guest'], await api('/guest-sessions', 'POST', { ...v, language: lang }));
               }}
             />
           </div>

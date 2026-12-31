@@ -1,6 +1,6 @@
 # Booking states and queue planning
 
-The rules are pure functions in `packages/domain`. `packages/server/src/bookings.ts` and `queue.ts` apply them inside database transactions. Start and complete have rules but no endpoint until Milestone 3.
+The rules are pure functions in `packages/domain`. `packages/server/src/bookings.ts` and `queue.ts` apply them inside database transactions.
 
 ```mermaid
 stateDiagram-v2
@@ -19,9 +19,31 @@ stateDiagram-v2
 
 - Check-in records arrival and does not change the status. Rescheduling keeps `SCHEDULED`.
 - Call needs the booking to be next and its resource to be free.
-- Start needs check-in and either a PIN or a recorded exception.
+- Start needs check-in and either the customer’s PIN or a recorded exception. A shop’s rules may switch the PIN off.
+- Complete needs a start. It frees the person or bay at once and records the outcome and final price.
 - No-show needs a communicated call, expired grace and no check-in.
 - `COMPLETED`, `CANCELLED` and `NO_SHOW` are final.
+
+## Drop-off work
+
+A booking left for work stays `SCHEDULED` until it is handed over and `IN_SERVICE` until it is collected. Its own stages show the rest.
+
+```mermaid
+stateDiagram-v2
+  [*] --> INTAKE: receive
+  INTAKE --> INSPECTION: inspect
+  INSPECTION --> QUOTED: quote
+  QUOTED --> APPROVED: customer says yes
+  QUOTED --> INSPECTION: customer says no
+  APPROVED --> IN_PROGRESS: start
+  IN_PROGRESS --> DELAYED: delay
+  DELAYED --> IN_PROGRESS: resume
+  IN_PROGRESS --> READY: ready
+  READY --> COLLECTED: collect with PIN
+  COLLECTED --> CLOSED: close
+```
+
+A new price can be quoted at any stage before `READY`, and work stops until it is answered. An item can be returned without work before work starts. Work with an agreed price can start without a quote.
 
 ## How a change is made
 
@@ -31,11 +53,13 @@ stateDiagram-v2
 4. Write the change, its history entry, its audit entry (staff only) and its outbox event.
 5. Forecast today's queue again, store it with a new version, and commit everything together.
 
-The worker then publishes the event to open pages and offers any freed time to people waiting for an earlier one. Every 30 seconds it also looks for branches where time alone has changed something: an expired hold or offer, an automatic no-show, a booking left from yesterday, or an estimate older than 25 seconds in a shop that is in use. One query finds them, so idle shops cost nothing.
+The worker then publishes the event to open pages, writes the messages that belong to it and offers any freed time to people waiting for an earlier one. Every 30 seconds it also looks for branches where time alone has changed something: an expired hold or offer, an automatic no-show, a booking left from yesterday, an estimate older than 25 seconds in a shop that is in use, or a reminder that is due. One query finds them, so idle shops cost nothing.
 
 ## The planner
 
 `planQueue` in `packages/domain/src/planner.ts` places appointments first, then the live queue in arrival order, filling gaps only when that delays nobody. It respects staff choice, skills, working hours and time off. Its output is an estimate, never a reservation: only `resource_reservations` holds capacity. Appointments and called customers have reservations; people waiting in the live queue do not.
+
+Durations come from the shop’s own list until a service has 10 finished visits. After that the middle of the last 30 is used, with their spread as the range.
 
 ## How certain an estimate is
 
@@ -46,3 +70,15 @@ The worker then publishes the event to open pages and offers any freed time to p
 | STALE   | More than 15 minutes ago                                       | No time. New live places are closed    |
 
 The 15 minutes is `QUEUE_STALE_AFTER_SECONDS`; the first limit is a third of it.
+
+## Messages
+
+| Step    | What happens                                                                                                                            |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Event   | The worker writes one inbox message per event. The same event twice writes one message                                                  |
+| Reach   | Push goes to devices that turned it on. SMS goes only to people who agreed, for urgent messages, when push cannot reach them            |
+| Sending | A row is leased for 60 seconds, so two workers never send it together. Just before sending, a message that is no longer true is dropped |
+| Failure | Tried again after growing pauses, five times at most. Then the shop’s queue page lists the person as not reached                        |
+| Words   | Fixed texts in both languages, without PIN, service or reason. Health services also leave out the shop’s name on the lock screen        |
+
+A crash between sending and recording it can send one message twice. It can never lose one.

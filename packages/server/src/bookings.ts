@@ -1,23 +1,15 @@
-import {
-  cancellationFee,
-  deferredKey,
-  transition,
-  type Actor as ActorKind,
-  type BookingAction,
-  type TransitionContext,
-} from '@kramik/domain';
-import type { ClosedReason, HoldInput, PolicyRules, QuoteView } from '@kramik/shared';
-import type { Booking, Prisma, ServiceEventType } from '@prisma/client';
-import { randomInt } from 'node:crypto';
+import { cancellationFee, deferredKey, type Actor as ActorKind } from '@kramik/domain';
+import type { HoldInput, PolicyRules, QuoteView } from '@kramik/shared';
+import type { Booking, Prisma } from '@prisma/client';
 import { audit } from './audit';
-import { isOverlap, type Db, type Tx } from './db';
+import type { Db, Tx } from './db';
 import { AppError, notFound } from './errors';
 import { emit } from './outbox';
 import {
   callable,
   closedReason,
+  dropOffDays,
   loadBoard,
-  lockBranch,
   openSlots,
   planBoard,
   probeOf,
@@ -25,41 +17,41 @@ import {
   resourceOfStaff,
   type Board,
 } from './queue';
+import { remindBranch } from './notify';
+import {
+  arrive,
+  bump,
+  clock,
+  closed,
+  closeOffer,
+  closeWaitlist,
+  lockAndExpire,
+  MINUTE,
+  nextToken,
+  open,
+  openForStaff,
+  record,
+  reference,
+  refresh,
+  REFUSED,
+  release,
+  releaseHoldRow,
+  reserve,
+  step,
+  SYSTEM,
+  taken,
+  touch,
+  type Actor,
+  type HeldQuote,
+  type Owner,
+  type QueueConfig,
+} from './steps';
 
-const MINUTE = 60_000;
+export { SYSTEM, touch, type Actor, type HeldQuote, type Owner, type QueueConfig } from './steps';
 const MAX_ACTIVE_PER_BRANCH = 5;
 const MAX_DEFERRALS = 3;
 const OFFER_MINUTES = 5;
 const MAX_OFFERS = 5;
-
-export interface Actor {
-  kind: ActorKind;
-  /** Null for guests and the system. */
-  userId: string | null;
-  traceId?: string;
-}
-export const SYSTEM: Actor = { kind: 'SYSTEM', userId: null };
-/** Exactly one of the two is set. */
-export type Owner = { customerId: string } | { guestSessionId: string };
-export interface QueueConfig {
-  QUEUE_STALE_AFTER_SECONDS: number;
-}
-/** What a hold remembers: the accepted quote and how the customer arrived. */
-export type HeldQuote = QuoteView & { source: 'ONLINE' | 'QR'; rebookOfId: string | null };
-
-const taken = () => new AppError('SLOT_UNAVAILABLE', 'This time is no longer free. Please choose another.');
-const CLOSED: Record<ClosedReason, string> = {
-  NOT_LISTED: 'This business is not taking bookings',
-  CATEGORY_CLOSED: 'Bookings for this category are not open yet',
-  MODE_NOT_OFFERED: 'This shop does not offer this way to book',
-  PAUSED: 'This shop has paused new bookings',
-  FULL: 'This shop is fully booked today',
-  CLOSED: 'This shop is closed at this time',
-  NOT_OPERATING: 'This shop is not running its live queue right now',
-  NO_QUALIFIED_RESOURCE: 'Nobody available can do all of these services',
-  NO_FEASIBLE_SLOT: 'There is not enough time left today',
-};
-const closed = (r: ClosedReason) => new AppError('CONFLICT', CLOSED[r]);
 
 /* ---------- quote ---------- */
 export async function quote(
@@ -117,184 +109,6 @@ export async function quote(
   };
 }
 
-/* ---------- shared steps ---------- */
-/** Holds and offers that ran out stop blocking their time. Must run under the branch lock, before reserving. */
-async function expire(tx: Tx, branchId: string) {
-  await tx.$executeRaw`
-    UPDATE resource_reservations r SET status = 'EXPIRED', updated_at = now() FROM booking_holds h
-    WHERE h.id = r.hold_id AND h.branch_id = ${branchId}::uuid AND r.status = 'HELD' AND r.expires_at <= clock_timestamp()`;
-  await tx.$executeRaw`
-    UPDATE booking_holds SET status = 'EXPIRED', updated_at = now()
-    WHERE branch_id = ${branchId}::uuid AND status = 'ACTIVE' AND expires_at <= clock_timestamp()`;
-  const offers = await tx.$executeRaw`
-    WITH gone AS (
-      UPDATE slot_offers o SET status = 'EXPIRED', updated_at = now() FROM waitlist_entries w
-      WHERE w.id = o.waitlist_entry_id AND w.branch_id = ${branchId}::uuid
-        AND o.status = 'OFFERED' AND o.expires_at <= clock_timestamp()
-      RETURNING w.id)
-    UPDATE waitlist_entries SET status = 'WAITING', updated_at = now() WHERE id IN (SELECT id FROM gone) AND status = 'OFFERED'`;
-  return offers;
-}
-const lockAndExpire = async (tx: Tx, branchId: string) => {
-  await lockBranch(tx, branchId);
-  return expire(tx, branchId);
-};
-/** Locks the branch first, then reads the booking, so what is read cannot change underneath. */
-async function open(tx: Tx, bookingId: string): Promise<Booking & { rules: PolicyRules }> {
-  const found = await tx.booking.findUnique({ where: { id: bookingId }, select: { branchId: true } });
-  if (!found) throw notFound('Booking');
-  await lockAndExpire(tx, found.branchId);
-  const { policyVersion, ...b } = await tx.booking.findUniqueOrThrow({
-    where: { id: bookingId },
-    include: { policyVersion: true },
-  });
-  return { ...b, rules: policyVersion.rules as unknown as PolicyRules };
-}
-const REFUSED: Record<string, string> = {
-  INVALID_TRANSITION: 'This booking has already moved on. Refresh to see its latest state.',
-  NOT_ELIGIBLE: 'It is not this customer’s turn yet, or nobody is free',
-  CUSTOMER_PRESENT: 'This customer has arrived, so they cannot be marked absent',
-  CALL_NOT_COMMUNICATED: 'Tell the customer first, then say how you told them',
-  GRACE_NOT_EXPIRED: 'The waiting time after the call has not ended yet',
-};
-function step(
-  b: Booking,
-  action: BookingAction,
-  actor: Actor,
-  now: Date,
-  ctx: Partial<TransitionContext> = {},
-) {
-  const r = transition(b, action, { actor: actor.kind, now, ...ctx });
-  if (!r.ok) throw new AppError('INVALID_TRANSITION', REFUSED[r.code] ?? 'This cannot be done now');
-  return r.next;
-}
-const EVENTS = {
-  CONFIRMED: 'booking.confirmed',
-  CALLED: 'booking.called',
-  CHECKED_IN: 'booking.checked_in',
-  DEFERRED: 'booking.deferred',
-  RESCHEDULED: 'booking.rescheduled',
-  ASSIGNED: 'booking.assigned',
-  CANCELLED: 'booking.cancelled',
-  NO_SHOW: 'booking.no_show',
-} satisfies Partial<Record<ServiceEventType, string>>;
-/** History, outbox event and, for staff, an audit entry. Always in the transaction that changed the booking. */
-async function record(
-  tx: Tx,
-  b: { id: string; branchId: string; version: number },
-  type: keyof typeof EVENTS,
-  actor: Actor,
-  o: { reason?: string; metadata?: Prisma.InputJsonObject } = {},
-) {
-  await tx.serviceEvent.create({
-    data: {
-      bookingId: b.id,
-      type,
-      actorId: actor.userId,
-      reason: o.reason,
-      metadata: { by: actor.kind, ...o.metadata },
-    },
-  });
-  await emit(tx, {
-    aggregateType: 'booking',
-    aggregateId: b.id,
-    eventType: EVENTS[type],
-    branchId: b.branchId,
-    version: b.version,
-    payload: {},
-    traceId: actor.traceId,
-  });
-  if (actor.kind !== 'STAFF') return;
-  const { businessId } = await tx.branch.findUniqueOrThrow({
-    where: { id: b.branchId },
-    select: { businessId: true },
-  });
-  await audit(tx, {
-    actorId: actor.userId,
-    action: EVENTS[type],
-    targetType: 'booking',
-    targetId: b.id,
-    businessId,
-    branchId: b.branchId,
-    reason: o.reason,
-    changes: o.metadata,
-    traceId: actor.traceId,
-  });
-}
-const refresh = (tx: Tx, branchId: string, actor: Actor, c: QueueConfig) =>
-  recalculate(tx, branchId, {
-    changed: true,
-    staleAfterSeconds: c.QUEUE_STALE_AFTER_SECONDS,
-    traceId: actor.traceId,
-  });
-const bump = (tx: Tx, id: string, data: Prisma.BookingUncheckedUpdateInput) =>
-  tx.booking.update({ where: { id }, data: { ...data, version: { increment: 1 } } });
-const release = (tx: Tx, bookingId: string) =>
-  tx.resourceReservation.updateMany({
-    where: { bookingId, status: { in: ['CONFIRMED', 'EXECUTING'] } },
-    data: { status: 'RELEASED' },
-  });
-async function reserve(
-  tx: Tx,
-  o: {
-    resourceIds: string[];
-    start: number;
-    end: number;
-    bookingId?: string;
-    hold?: { id: string; expiresAt: Date };
-  },
-) {
-  await tx.resourceReservation
-    .createMany({
-      data: o.resourceIds.map((resourceId) => ({
-        resourceId,
-        startAt: new Date(o.start),
-        endAt: new Date(o.end),
-        ...(o.hold
-          ? { status: 'HELD' as const, holdId: o.hold.id, expiresAt: o.hold.expiresAt }
-          : { status: 'CONFIRMED' as const, bookingId: o.bookingId }),
-      })),
-    })
-    .catch((e: unknown) => {
-      throw isOverlap(e) ? taken() : e;
-    });
-}
-async function nextToken(tx: Tx, branchId: string, queueDate: Date) {
-  const top = await tx.queueEntry.aggregate({ where: { branchId, queueDate }, _max: { tokenNumber: true } });
-  return (top._max.tokenNumber ?? 0) + 1;
-}
-/** Easy to read aloud: no 0/O, 1/I/L or U. */
-const ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
-const reference = () =>
-  `KR-${Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
-
-/** Ends any earlier-slot interest and frees the time an open offer was holding. */
-async function closeWaitlist(tx: Tx, bookingId: string, status: 'CANCELLED' | 'FULFILLED' = 'CANCELLED') {
-  const entries = await tx.waitlistEntry.findMany({
-    where: { bookingId, status: { in: ['WAITING', 'OFFERED'] } },
-    include: { slotOffers: { where: { status: 'OFFERED' } } },
-  });
-  for (const e of entries) {
-    for (const o of e.slotOffers) await closeOffer(tx, o, 'DECLINED');
-    await tx.waitlistEntry.update({ where: { id: e.id }, data: { status } });
-  }
-}
-async function closeOffer(
-  tx: Tx,
-  o: { id: string; holdId: string | null },
-  status: 'DECLINED' | 'EXPIRED' | 'ACCEPTED',
-) {
-  await tx.slotOffer.update({ where: { id: o.id }, data: { status } });
-  if (o.holdId && status !== 'ACCEPTED') await releaseHoldRow(tx, o.holdId);
-}
-async function releaseHoldRow(tx: Tx, holdId: string) {
-  await tx.resourceReservation.updateMany({
-    where: { holdId, status: 'HELD' },
-    data: { status: 'RELEASED' },
-  });
-  await tx.bookingHold.updateMany({ where: { id: holdId, status: 'ACTIVE' }, data: { status: 'RELEASED' } });
-}
-
 /* ---------- hold and confirm ---------- */
 /**
  * Reserves a time for a few minutes, or fixes the quote for joining the live queue. A live place is only taken when
@@ -312,8 +126,11 @@ export async function createHold(tx: Tx, input: HoldInput, owner: Owner, c: Queu
   if (why) throw closed(why);
   const q = await quote(tx, input.branchId, input.serviceIds, input.staffId);
   const probe = probeOf(q, resourceOfStaff(board, input.staffId));
-  let slot: { start: number; end: number; resourceIds: string[] } | undefined;
-  if (start === null) {
+  let slot: { start: number; end: number; resourceIds?: string[] } | undefined;
+  if (input.mode === 'DROP_OFF') {
+    if (input.staffId) throw new AppError('VALIDATION_FAILED', 'A drop-off is not booked with one person');
+    slot = await dropOffWindow(tx, board, input.date!);
+  } else if (start === null) {
     const a = planBoard(board, { probes: [probe] }).get('probe')!;
     if (!a.feasible) throw closed(a.reason);
   } else {
@@ -336,8 +153,15 @@ export async function createHold(tx: Tx, input: HoldInput, owner: Owner, c: Queu
       expiresAt,
     },
   });
-  if (slot) await reserve(tx, { ...slot, hold });
+  if (slot?.resourceIds) await reserve(tx, { ...slot, resourceIds: slot.resourceIds, hold });
   return hold;
+}
+/** Under the branch lock, so the last place of a day is given once. */
+async function dropOffWindow(tx: Tx, board: Board, date: string) {
+  const [day] = await dropOffDays(tx, board.branch, date);
+  if (!day) throw closed('CLOSED');
+  if (!day.left) throw new AppError('SLOT_UNAVAILABLE', 'This day is full. Please choose another.');
+  return { start: day.from.getTime(), end: day.to.getTime() };
 }
 const ownedHold = async (tx: Tx, holdId: string, owner: Owner) => {
   const h = await tx.bookingHold.findFirst({
@@ -369,9 +193,10 @@ export async function confirmHold(
   const board = await loadBoard(tx, hold.branchId, { at: hold.startAt ?? undefined });
   if (hold.status !== 'ACTIVE' || hold.expiresAt.getTime() <= board.now)
     throw new AppError('EXPIRED', 'Your reserved time has ended. Please choose again.');
-  const mode = hold.mode as 'FIXED' | 'LIVE_QUEUE';
+  const mode = hold.mode as 'FIXED' | 'LIVE_QUEUE' | 'DROP_OFF';
   const why = closedReason(board, mode, c.QUEUE_STALE_AFTER_SECONDS);
   if (why) throw closed(why);
+  if (mode === 'DROP_OFF') await dropOffWindow(tx, board, board.branch.date);
   // A guest who verifies the same number again gets a new session, so guests are counted by number.
   const person: Prisma.BookingWhereInput =
     'customerId' in o.owner
@@ -421,6 +246,7 @@ export async function confirmHold(
     q,
     hold.startAt && { start: hold.startAt.getTime(), end: hold.endAt!.getTime() },
     o.actor,
+    mode === 'DROP_OFF',
   );
   await tx.resourceReservation.updateMany({
     where: { holdId: hold.id, status: 'HELD' },
@@ -439,6 +265,7 @@ async function createBooking(
   q: QuoteView,
   slot: { start: number; end: number } | null,
   actor: Actor,
+  dropOff = false,
 ) {
   if (!slot) {
     const probe = probeOf(q, resourceOfStaff(board, q.staffId));
@@ -451,7 +278,7 @@ async function createBooking(
       ...data,
       reference: reference(),
       branchId: board.branch.id,
-      mode: slot ? 'FIXED' : 'LIVE_QUEUE',
+      mode: dropOff ? 'DROP_OFF' : slot ? 'FIXED' : 'LIVE_QUEUE',
       status: slot ? 'SCHEDULED' : 'WAITING',
       preferredStaffId: q.staffId,
       scheduledStart: slot && new Date(slot.start),
@@ -497,8 +324,6 @@ export const feeNow = (
     totalMinor: b.totalAmountMinor,
     ...rules.cancellation,
   });
-const clock = async (tx: Tx) => (await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() now`)[0]!.now;
-
 export async function cancel(
   tx: Tx,
   o: { bookingId: string; actor: Actor; acceptedFeeMinor?: number; reason?: string },
@@ -772,20 +597,19 @@ export async function claim(tx: Tx, o: { shareId: string; owner: Owner; actor: A
     branchId: b.branchId,
     traceId: o.actor.traceId,
   });
+  await emit(tx, {
+    aggregateType: 'booking',
+    aggregateId: b.id,
+    eventType: 'booking.claimed',
+    branchId: b.branchId,
+    version: b.version + 1,
+    payload: { by: 'CUSTOMER' },
+    traceId: o.actor.traceId,
+  });
   return b.id;
 }
 
 /* ---------- staff operations ---------- */
-/** Staff working on the queue is what makes its estimates trustworthy. */
-export async function touch(tx: Tx, branchId: string) {
-  await tx.$executeRaw`UPDATE branches SET last_queue_heartbeat = clock_timestamp() WHERE id = ${branchId}::uuid`;
-}
-/** Opens a booking for staff, checking it belongs to a branch they were already authorised for. */
-async function openForStaff(tx: Tx, bookingId: string) {
-  const b = await open(tx, bookingId);
-  await touch(tx, b.branchId);
-  return b;
-}
 export async function call(tx: Tx, o: { bookingId: string; actor: Actor }, c: QueueConfig) {
   const b = await openForStaff(tx, o.bookingId);
   if (b.status === 'CALLED') return;
@@ -825,12 +649,6 @@ export async function checkInByStaff(tx: Tx, o: { bookingId: string; actor: Acto
   if (!today?.ok) throw new AppError('CONFLICT', 'This booking is for another day');
   await arrive(tx, b, o.actor, now);
   await refresh(tx, b.branchId, o.actor, c);
-}
-async function arrive(tx: Tx, b: { id: string }, actor: Actor, now: Date) {
-  await tx.checkIn.create({
-    data: { bookingId: b.id, method: 'RECEPTIONIST', actorId: actor.userId, recordedAt: now },
-  });
-  await record(tx, await bump(tx, b.id, { checkedInAt: now }), 'CHECKED_IN', actor);
 }
 export async function noShow(
   tx: Tx,
@@ -897,6 +715,8 @@ export async function walkIn(
     staffId: string | null;
     label: string | null;
     startAt: string | null;
+    /** Something handed over at the counter to be worked on. The daily limit is for online bookings only. */
+    dropOff?: boolean;
     actor: Actor;
   },
   c: QueueConfig,
@@ -908,6 +728,12 @@ export async function walkIn(
   if (!board.branch.listed) throw closed('NOT_LISTED');
   if (board.branch.categoryStatus !== 'ENABLED') throw closed('CATEGORY_CLOSED');
   const q = await quote(tx, o.branchId, o.serviceIds, o.staffId);
+  const data = { source: 'WALK_IN' as const, walkInLabel: o.label, policyVersionId: board.branch.policyId };
+  if (o.dropOff) {
+    if (!board.branch.modes.includes('DROP_OFF')) throw closed('MODE_NOT_OFFERED');
+    const now = { start: board.now, end: board.now + 60 * MINUTE };
+    return (await createBooking(tx, board, data, q, now, o.actor, true)).id;
+  }
   let slot: ReturnType<typeof openSlots>[number] | undefined;
   if (start !== null) {
     slot =
@@ -916,14 +742,7 @@ export async function walkIn(
         : undefined;
     if (!slot) throw taken();
   }
-  const b = await createBooking(
-    tx,
-    board,
-    { source: 'WALK_IN', walkInLabel: o.label, policyVersionId: board.branch.policyId },
-    q,
-    slot ?? null,
-    o.actor,
-  );
+  const b = await createBooking(tx, board, data, q, slot ?? null, o.actor);
   if (slot) await reserve(tx, { ...slot, bookingId: b.id });
   else await arrive(tx, b, o.actor, board.branch.now);
   await refresh(tx, o.branchId, o.actor, c);
@@ -933,6 +752,7 @@ export async function walkIn(
 /* ---------- earlier slots ---------- */
 export async function joinWaitlist(tx: Tx, bookingId: string) {
   const b = await open(tx, bookingId);
+  if (b.mode === 'DROP_OFF') throw new AppError('CONFLICT', 'A drop-off has no earlier time to wait for');
   if (b.status !== 'SCHEDULED' || b.checkedInAt)
     throw new AppError('INVALID_TRANSITION', 'Only a booked appointment can move earlier');
   const waiting = await tx.waitlistEntry.count({
@@ -1095,6 +915,7 @@ export async function sweepBranch(tx: Tx, branchId: string, c: QueueConfig) {
   for (const { id } of absent) await noShow(tx, { bookingId: id, actor: SYSTEM }, c);
   await recalculate(tx, branchId, { changed: false, staleAfterSeconds: c.QUEUE_STALE_AFTER_SECONDS });
   await makeOffers(tx, branchId);
+  await remindBranch(tx, branchId, c);
 }
 /** Estimates only drift slowly, so a shop is planned again at most this often unless something has come due. */
 const REFRESH_SECONDS = 25;
@@ -1103,7 +924,7 @@ export const branchesToSweep = async (db: Db, c: QueueConfig) =>
   (
     await db.$queryRaw<{ id: string }[]>`
       WITH open AS (
-        SELECT b.branch_id, b.status, b.checked_in_at, b.call_seen_at, b.grace_deadline, b.policy_version_id,
+        SELECT b.id, b.branch_id, b.status, b.checked_in_at, b.called_at, b.call_seen_at, b.grace_deadline, b.policy_version_id,
           q.queue_date, (now() AT TIME ZONE br.timezone)::date today
         FROM bookings b JOIN queue_entries q ON q.booking_id = b.id JOIN branches br ON br.id = b.branch_id
         WHERE b.status IN ('SCHEDULED','WAITING','CALLED','IN_SERVICE') AND q.queue_date <= (now() AT TIME ZONE br.timezone)::date)
@@ -1114,6 +935,11 @@ export const branchesToSweep = async (db: Db, c: QueueConfig) =>
       UNION SELECT o.branch_id FROM open o JOIN policy_versions p ON p.id = o.policy_version_id
         WHERE o.status = 'CALLED' AND o.checked_in_at IS NULL AND o.call_seen_at IS NOT NULL
           AND o.grace_deadline < now() AND (p.rules ->> 'automaticNoShow')::boolean
+      UNION SELECT o.branch_id FROM open o WHERE o.status = 'CALLED' AND o.checked_in_at IS NULL
+        AND o.grace_deadline BETWEEN now() AND now() + interval '2 minutes'
+        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.booking_id = o.id AND n.event_type = 'GRACE_ENDING'
+          AND n.created_at > o.called_at)
+        AND EXISTS (SELECT 1 FROM notifications n WHERE n.booking_id = o.id)
       UNION SELECT br.id FROM branches br
         LEFT JOIN queue_snapshots s ON s.branch_id = br.id AND s.version = br.queue_version
         WHERE (s.calculated_at IS NULL OR s.calculated_at < now() - make_interval(secs => ${REFRESH_SECONDS}::int))

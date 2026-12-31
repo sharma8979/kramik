@@ -1,8 +1,8 @@
 'use client';
-import type { BoardView } from '@kramik/shared';
+import type { ActivityView, BoardView } from '@kramik/shared';
 import { AVAILABILITIES } from '@kramik/shared/values';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Plus, Radio } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, QrCode, Radio } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -10,9 +10,10 @@ import { addDays, clock, dayText } from '@/lib/format';
 import { useSave, useServerNow } from '@/lib/hooks';
 import { pollEvery, useLive } from '@/lib/live';
 import { useT } from '../providers';
-import { Alert, Badge, Button, buttonClass, Failure, Select, Skeleton } from '../ui';
+import { Alert, Badge, Button, buttonClass, Failure, Modal, Select, Skeleton } from '../ui';
 import { useBranch } from './branch-frame';
 import { Entry, useQueueAction } from './entry';
+import { ArrivalCode } from './serve';
 import { WalkInDialog } from './walk-in';
 
 /** While staff look at the queue, customers see live estimates. A hidden tab or closed laptop must not count. */
@@ -84,12 +85,67 @@ function Team({ board }: { board: BoardView }) {
   );
 }
 
+/** What just happened, and who could not be reached. Loaded again whenever the board changes. */
+function Activity({ board }: { board: BoardView }) {
+  const { t, lang } = useT();
+  const { id, timezone } = board.branch;
+  const q = useQuery({
+    queryKey: ['activity', id, board.version],
+    queryFn: () => api<ActivityView>(`/provider/branches/${id}/activity`),
+    placeholderData: (p) => p,
+  });
+  if (!q.data) return q.isError ? <Failure error={q.error} retry={() => void q.refetch()} /> : null;
+  const { items, unreached } = q.data;
+  return (
+    <div className="space-y-8">
+      {unreached.length > 0 && (
+        <section aria-labelledby="unreached" className="rounded-xl bg-warn-soft p-4 text-warn-ink">
+          <h2 id="unreached" className="font-medium">
+            {t('unreachedTitle')}
+          </h2>
+          <p>{t('unreachedBody')}</p>
+          <ul className="mt-2 list-inside list-disc tabular-nums">
+            {unreached.map((u) => (
+              <li key={`${u.bookingId}${u.type}`}>
+                {t('tokenNo', { n: u.token })}: {t(`missed_${u.type as 'YOUR_TURN'}`)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section aria-labelledby="activity">
+        <h2 id="activity" className="mb-2 text-xl font-medium">
+          {t('activity')}
+        </h2>
+        {items.length ? (
+          <ol className="divide-y divide-line border-y border-line">
+            {items.slice(0, 8).map((i) => (
+              <li key={i.id} className="flex flex-wrap justify-between gap-x-6 py-2.5">
+                <span>
+                  {i.token !== null && <span className="font-medium tabular-nums">{i.token}</span>}{' '}
+                  {i.customer}: {t(`ev_${i.type as 'CALLED'}`)}
+                </span>
+                <span className="text-sm text-muted-strong tabular-nums">
+                  {t(`who_${i.by}`)} · {clock(i.at, lang, timezone)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="border-y border-line py-6">{t('noActivity')}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export function Queue({ branchId }: { branchId: string }) {
   const { t, lang, err } = useT();
   const router = useRouter();
   const asked = useSearchParams().get('date') ?? '';
   const { can } = useBranch(branchId);
   const [adding, setAdding] = useState(false);
+  const [code, setCode] = useState(false);
   const [staff, setStaff] = useState('');
   const [live, setLive] = useState(false);
   const q = useQuery({
@@ -119,7 +175,9 @@ export function Queue({ branchId }: { branchId: string }) {
           <span className="tabular-nums">{clock(q.dataUpdatedAt, lang, branch.timezone)}</span>
           {branch.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
         </p>
-        <p className="max-w-2xl text-muted-strong">{t(canOperate ? 'queueOpenNote' : 'viewOnly')}</p>
+        <p className="max-w-2xl text-muted-strong">
+          {t(canOperate ? 'queueOpenNote' : entries.some((e) => e.canServe) ? 'serveNote' : 'viewOnly')}
+        </p>
         {branch.bookable && <p className="text-warn-ink">{t('notBookable')}</p>}
         {branch.admissionsPaused && <p className="text-warn-ink">{t('pausedNote')}</p>}
       </div>
@@ -144,6 +202,16 @@ export function Queue({ branchId }: { branchId: string }) {
           >
             <Plus aria-hidden className="size-4" /> {t('addWalkIn')}
           </Button>
+          {isToday && (
+            <Button
+              variant="secondary"
+              className="min-h-12"
+              aria-haspopup="dialog"
+              onClick={() => setCode(true)}
+            >
+              <QrCode aria-hidden className="size-4" /> {t('arrivalCode')}
+            </Button>
+          )}
           <Button
             variant="secondary"
             className="min-h-12"
@@ -209,10 +277,11 @@ export function Queue({ branchId }: { branchId: string }) {
         <p className="mt-3 text-sm text-muted-strong tabular-nums">
           {t('finishedCounts', { a: finished.completed, b: finished.cancelled, c: finished.noShow })}
         </p>
-        {entries.some((e) => e.status === 'CALLED' && e.arrivedAt) && (
-          <p className="mt-3 max-w-2xl text-sm text-muted-strong">{t('startLater')}</p>
-        )}
       </section>
+      {isToday && <Activity board={board} />}
+      <Modal title={t('arrivalCode')} open={code} onClose={() => setCode(false)}>
+        <ArrivalCode branchId={branchId} timezone={branch.timezone} />
+      </Modal>
       <WalkInDialog key={String(adding)} board={board} open={adding} onClose={() => setAdding(false)} />
     </div>
   );

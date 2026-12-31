@@ -12,3 +12,7 @@ export * from './storage';
 export * from './realtime';
 export * from './queue';
 export * from './bookings';
+export * from './service';
+export * from './push';
+export * from './notify';
+export * from './jobs';

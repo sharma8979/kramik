@@ -1,11 +1,20 @@
 'use client';
 import { Printer } from 'lucide-react';
-import { BranchFrame } from '@/components/provider/branch-frame';
+import { BranchFrame, useBranch } from '@/components/provider/branch-frame';
+import { ScreenLink } from '@/components/provider/screen-link';
 import { useT } from '@/components/providers';
 import { Qr } from '@/components/qr';
 import { Badge, Button } from '@/components/ui';
 import { strings } from '@/lib/strings';
 
+function Screen({ branchId }: { branchId: string }) {
+  const { can } = useBranch(branchId);
+  return can('branch.settings') ? (
+    <div className="mt-12 print:hidden">
+      <ScreenLink branchId={branchId} />
+    </div>
+  ) : null;
+}
 export default function PosterPage() {
   const { t } = useT();
   return (
@@ -48,6 +57,7 @@ export default function PosterPage() {
                 </p>
               )}
             </section>
+            <Screen branchId={b.id} />
           </>
         );
       }}

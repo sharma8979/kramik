@@ -3,17 +3,19 @@ import {
   createDb,
   createLocalStorage,
   createLogger,
+  createPush,
   createRedis,
   createSms,
   type Config,
   type Db,
   type Logger,
+  type PushAdapter,
   type SmsAdapter,
   type StorageAdapter,
 } from '@kramik/server';
 import type { Redis } from '@kramik/server';
 import { AccessService } from './access.service';
-import { CONFIG, DB, LOGGER, REDIS, SMS, STORAGE } from './tokens';
+import { CONFIG, DB, LOGGER, PUSH, REDIS, SMS, STORAGE } from './tokens';
 
 @Global()
 @Module({})
@@ -40,10 +42,11 @@ export class CoreModule implements OnApplicationShutdown {
           },
         },
         { provide: SMS, inject: [REDIS], useFactory: (r: Redis): SmsAdapter => createSms(config, r) },
+        { provide: PUSH, inject: [REDIS], useFactory: (r: Redis): PushAdapter => createPush(config, r) },
         { provide: STORAGE, useFactory: (): StorageAdapter => createLocalStorage(config.STORAGE_DIR) },
         AccessService,
       ],
-      exports: [CONFIG, DB, REDIS, LOGGER, SMS, STORAGE, AccessService],
+      exports: [CONFIG, DB, REDIS, LOGGER, SMS, PUSH, STORAGE, AccessService],
     };
   }
   async onApplicationShutdown() {

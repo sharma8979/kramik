@@ -1,8 +1,10 @@
 'use client';
 import { useId } from 'react';
-import { addDays, clock, dayText } from '@/lib/format';
+import { addDays, clock, clockRange, dayText } from '@/lib/format';
 import { useT } from '../providers';
 import { Button, Choice, Skeleton } from '../ui';
+
+const ALL_DAY_MS = 23 * 3_600_000;
 
 const PERIODS = [
   ['morning', 0, 12],
@@ -12,6 +14,55 @@ const PERIODS = [
 /** The input covers the chip, invisible, so the whole chip is the control. */
 const chip =
   'min-h-11 justify-center rounded-lg px-2 py-2 text-center tabular-nums [&>input]:absolute [&>input]:inset-0 [&>input]:size-full [&>input]:cursor-pointer [&>input]:opacity-0';
+
+/** Days on which something can be brought in, with the opening hours of each. */
+export function DayPicker({
+  days,
+  today,
+  timezone,
+  value,
+  onPick,
+}: {
+  days: { date: string; from: string; to: string; left: number }[];
+  today: string;
+  timezone: string;
+  value: string;
+  onPick: (date: string) => void;
+}) {
+  const { t, lang } = useT();
+  const id = useId();
+  if (!days.length) return <p className="rounded-xl border border-line p-5">{t('noTimes')}</p>;
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-3 text-xl font-medium">{t('dropOffDay')}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {days.map((d) => (
+          <Choice
+            key={d.date}
+            name={id}
+            checked={d.date === value}
+            disabled={d.left <= 0}
+            onChange={() => onPick(d.date)}
+          >
+            <span className="font-medium">
+              {d.date === today
+                ? t('today')
+                : d.date === addDays(today, 1)
+                  ? t('tomorrow')
+                  : dayText(d.date, lang)}
+            </span>
+            <span className="block text-sm text-muted-strong tabular-nums">
+              {Date.parse(d.to) - Date.parse(d.from) >= ALL_DAY_MS
+                ? t('dropOffAnyTime')
+                : t('dropOffWindow', { range: clockRange(d.from, d.to, lang, timezone) })}
+              {d.left <= 3 && ` · ${d.left > 0 ? t('placesLeft', { n: d.left }) : t('dayFull')}`}
+            </span>
+          </Choice>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 /** A day, then a free time on it. Only times the server says are possible are ever listed. */
 export function SlotPicker({

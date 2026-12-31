@@ -1,5 +1,5 @@
 import { digest, randomToken, type Db } from '@kramik/server';
-import type { BoardView, BookingView, HoldView, PolicyRules, TrackView } from '@kramik/shared';
+import type { BoardView, BookingView, HoldView, PinView, PolicyRules, TrackView } from '@kramik/shared';
 import { randomUUID } from 'node:crypto';
 import { seedId } from '../../prisma/seed';
 import { testPhone, type Client } from './helpers';
@@ -32,9 +32,16 @@ export interface Shop {
 /** A verified salon open all day: a 20-minute "cut" (₹150), a 10-minute "beard" (₹80), a 60-minute "colour" (₹600). */
 export async function makeShop(
   db: Db,
-  o: { staff?: string[][]; rules?: Partial<PolicyRules>; operating?: boolean } = {},
+  o: {
+    staff?: string[][];
+    rules?: Partial<PolicyRules>;
+    operating?: boolean;
+    categoryId?: string;
+    /** Changes to the published version of a service, for example a price range. */
+    versions?: Record<string, object>;
+  } = {},
 ): Promise<Shop> {
-  const categoryId = seedId('cat:salons');
+  const categoryId = o.categoryId ?? seedId('cat:salons');
   const owner = await db.user.create({ data: { phone: testPhone(), name: 'Shop Owner' } });
   const business = await db.business.create({
     data: {
@@ -82,6 +89,7 @@ export async function makeShop(
             durationLowMin,
             durationHighMin,
             requiredResourceTypes: ['STAFF'],
+            ...o.versions?.[key],
           },
         },
       },
@@ -159,3 +167,47 @@ export const track = async (c: Client, id: string): Promise<TrackView> =>
   data<BookingView>(await c.get(`/bookings/${id}`)).track;
 export const minutesFromNow = (at: string | null | undefined) =>
   at ? Math.round((Date.parse(at) - Date.now()) / 60_000) || 0 : null; // never -0
+
+/** A category where things can be left for work. It sits below another one, so the public list does not change. */
+export async function dropOffCategory(db: Db) {
+  const c = await db.category.create({
+    data: {
+      slug: `test-${randomUUID()}`,
+      name: 'Test workshop',
+      status: 'ENABLED',
+      parentId: seedId('cat:vehicles'),
+    },
+  });
+  await db.policyVersion.create({
+    data: {
+      categoryId: c.id,
+      version: 1,
+      rules: { ...RULES, bookingModes: ['LIVE_QUEUE', 'FIXED', 'DROP_OFF'] } as object,
+      effectiveAt: new Date(Date.now() - 60_000),
+    },
+  });
+  return c.id;
+}
+/** Someone with a role at the shop. With `staffIndex` they are that professional. */
+export async function addMember(db: Db, shop: Shop, role: string, staffIndex?: number) {
+  const user = await db.user.create({ data: { phone: testPhone(), name: `Test ${role}` } });
+  const m = await db.membership.create({
+    data: {
+      userId: user.id,
+      roleId: seedId(`role:${role}`),
+      businessId: shop.businessId,
+      branchId: shop.branchId,
+    },
+  });
+  if (staffIndex !== undefined)
+    await db.staff.update({ where: { id: shop.staff[staffIndex]!.id }, data: { membershipId: m.id } });
+  return user.id;
+}
+export const act = (staff: Client, id: string, action: string, body: object = {}) =>
+  staff.post(`/provider/bookings/${id}/${action}`, body);
+/** Calls someone and marks them as arrived, so that their service can start. */
+export async function bringIn(staff: Client, id: string) {
+  data(await act(staff, id, 'call'));
+  data(await act(staff, id, 'check-in'));
+}
+export const pinOf = async (c: Client, id: string) => data<PinView>(await c.get(`/bookings/${id}/pin`)).pin!;

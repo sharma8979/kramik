@@ -13,7 +13,7 @@ import { isActive, TrackPanel } from './track';
 
 /** Lets a walk-in customer take over the booking that reception made for them. The link works once. */
 function Claim({ token, showDevInbox }: { token: string; showDevInbox: boolean }) {
-  const { t, err } = useT();
+  const { t, lang, err } = useT();
   const router = useRouter();
   const qc = useQueryClient();
   const party = useParty();
@@ -37,7 +37,7 @@ function Claim({ token, showDevInbox }: { token: string; showDevInbox: boolean }
           body={t('claimBody')}
           showDevInbox={showDevInbox}
           onCode={async (v) => {
-            qc.setQueryData(['guest'], await api('/guest-sessions', 'POST', v));
+            qc.setQueryData(['guest'], await api('/guest-sessions', 'POST', { ...v, language: lang }));
             claim();
           }}
         />

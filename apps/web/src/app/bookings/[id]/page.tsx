@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { BookingActions, BookingLinks, Offer } from '@/components/booking/actions';
+import { Arrival, Pin } from '@/components/booking/arrival';
 import { BookingProblem } from '@/components/booking/frame';
+import { JobPanel } from '@/components/booking/job';
 import { PolicyNotes, QuoteTable } from '@/components/booking/quote';
 import { TrackPanel } from '@/components/booking/track';
 import { useBooking } from '@/components/booking/use-booking';
@@ -114,13 +116,24 @@ export default function BookingPage() {
         </p>
       )}
       <Offer b={b} now={now} />
-      <TrackPanel
-        track={track}
-        receivedAt={q.dataUpdatedAt}
-        timezone={shop.timezone}
-        durationMin={quote.durationMin}
-        live={live}
-      />
+      {b.job ? (
+        <JobPanel b={b} now={now} />
+      ) : (
+        <TrackPanel
+          track={track}
+          receivedAt={q.dataUpdatedAt}
+          timezone={shop.timezone}
+          durationMin={quote.durationMin}
+          live={live}
+        />
+      )}
+      {b.service.startException && (
+        <p className="rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">
+          {t('startedNoPin', { reason: t(`exc_${b.service.startException}`) })}
+        </p>
+      )}
+      <Pin b={b} />
+      <Arrival b={b} />
       {b.cancelReason && (
         <p>
           {t('reason')}: {b.cancelReason}
@@ -129,10 +142,8 @@ export default function BookingPage() {
       {b.cancelFeeMinor > 0 && <p>{t('feeAccepted', { fee: money(b.cancelFeeMinor) })}</p>}
       {active ? (
         <>
-          {track.status !== 'IN_SERVICE' && !track.arrived && (
-            <p className="text-muted-strong">
-              {t('arriveNote')} {t('keepOpen')}
-            </p>
+          {!b.job && track.status !== 'IN_SERVICE' && !track.arrived && (
+            <p className="text-muted-strong">{t('keepOpen')}</p>
           )}
           <BookingLinks b={b} now={now} />
           <BookingActions b={b} now={now} />
@@ -156,6 +167,17 @@ export default function BookingPage() {
           )}
         </dl>
         <QuoteTable quote={quote} />
+        {b.service.finalAmountMinor !== null && (
+          <p className="mt-4 flex justify-between gap-4 border-t border-line pt-4 text-lg font-medium">
+            <span>
+              {t('finalPrice')}
+              {b.service.outcome === 'STOPPED_EARLY' && (
+                <span className="block text-sm font-normal text-muted-strong">{t('stoppedEarly')}</span>
+              )}
+            </span>
+            <span className="tabular-nums">{money(b.service.finalAmountMinor)}</span>
+          </p>
+        )}
         {active && (
           <div className="mt-4">
             <PolicyNotes policy={b.policy} mode={track.mode} estimate={quote.estimate} />

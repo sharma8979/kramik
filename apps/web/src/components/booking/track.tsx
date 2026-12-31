@@ -98,7 +98,24 @@ export function TrackPanel({
             {left > 0 ? t('arriveBy', { time: at(track.graceDeadline) }) : t('graceOver')}
           </p>
         )}
-        {active && track.arrived && <p className="text-lg">{t('arrivedText')}</p>}
+        {waiting && track.arrived && <p className="text-lg">{t('arrivedText')}</p>}
+        {s === 'CALLED' && track.arrived && <p className="text-lg">{t('arrivedText')}</p>}
+        {s === 'IN_SERVICE' && track.startedAt && (
+          <p className="text-lg tabular-nums">
+            {t('startedAt', { time: at(track.startedAt) })}
+            {durationMin && Date.parse(track.startedAt) + durationMin * 60_000 > now && (
+              <>
+                {'. '}
+                {t('usuallyEnds', {
+                  time: clock(Date.parse(track.startedAt) + durationMin * 60_000, lang, timezone),
+                })}
+              </>
+            )}
+          </p>
+        )}
+        {s === 'COMPLETED' && track.completedAt && (
+          <p className="text-lg tabular-nums">{t('finishedAt', { time: at(track.completedAt) })}</p>
+        )}
         {late > 5 && <p className="text-lg text-warn-ink">{t('runningLate', { n: late })}</p>}
         {track.readyAt && <p>{t('notBefore', { time: at(track.readyAt) })}</p>}
       </div>

@@ -24,6 +24,7 @@
     "test:unit": "jest --selectProjects unit",
     "test:integration": "pnpm build:server && jest --selectProjects integration --maxWorkers=2",
     "health": "node infrastructure/scripts/health.mjs",
+    "keys:push": "node infrastructure/scripts/push-keys.mjs",
     "test:e2e": "playwright test"
   },
   "prisma": {

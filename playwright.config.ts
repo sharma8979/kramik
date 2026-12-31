@@ -7,8 +7,8 @@ export default defineConfig({
   workers: 2,
   fullyParallel: true,
   timeout: 60_000,
-  // Docker round trips stall for up to 0.6s on a busy laptop and a write makes several.
-  expect: { timeout: 10_000 },
+  // Generous: a small computer running two browsers and Docker can stand still for seconds. Speed is measured elsewhere.
+  expect: { timeout: 20_000 },
   forbidOnly: !!process.env.CI,
   reporter: [['list'], ['html', { open: 'never' }]],
   // Without a limit, one wrong selector waits for the whole test timeout.
@@ -22,6 +22,8 @@ export default defineConfig({
     {
       command: 'node --import tsx tests/e2e/serve-api.ts',
       url: 'http://127.0.0.1:4100/api/v1/health/ready',
+      // TEST_LOG=info shows how long every request took.
+      stdout: process.env.TEST_LOG ? 'pipe' : 'ignore',
       timeout: 120_000,
     },
     {

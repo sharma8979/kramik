@@ -3,14 +3,16 @@ import { Building2, CalendarCheck, Home, Search, Shield, User, WifiOff } from 'l
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { useMe, useOnline } from '@/lib/hooks';
+import { useMe, useOnline, useParty } from '@/lib/hooks';
 import { LANG_COOKIE } from '@/lib/i18n';
+import { MessageBell } from './notices';
 import { useT } from './providers';
 import { buttonClass, cn } from './ui';
 
 export function Header() {
   const { t, lang } = useT();
   const { data: me, isPending } = useMe();
+  const { guest } = useParty();
   const online = useOnline();
   const path = usePathname();
   const router = useRouter();
@@ -37,8 +39,11 @@ export function Header() {
     document.cookie = `${LANG_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
     // Remember the choice for the next device. The cookie already applies here, so a failure can be ignored.
     if (me) void api('/me', 'PATCH', { language: v }).catch(() => undefined);
+    else if (guest) void api('/notification-preferences', 'PATCH', { language: v }).catch(() => undefined);
     router.refresh();
   };
+  // The lobby screen shows tokens to a whole room, so it has no menu and no personal links.
+  if (path.startsWith('/display/')) return null;
   return (
     <>
       <a
@@ -80,6 +85,7 @@ export function Header() {
               हिन्दी
             </option>
           </select>
+          <MessageBell />
           {!isPending && !me && path !== '/auth' && (
             <Link href="/auth" className={buttonClass('primary', 'px-4 whitespace-nowrap')}>
               {t('signIn')}

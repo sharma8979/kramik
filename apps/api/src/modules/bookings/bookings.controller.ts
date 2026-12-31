@@ -1,11 +1,26 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Ip, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Ip,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiHeader, ApiTags } from '@nestjs/swagger';
 import {
   acceptOffer,
   callSeen,
   cancel,
+  checkIn,
   confirmHold,
   createHold,
+  customerPin,
+  decideQuote,
   declineOffer,
   defer,
   deferOptions,
@@ -31,16 +46,20 @@ import {
   bookingInput,
   bookingView,
   cancelInput,
+  checkInInput,
   DEFER_MINUTES,
   deferInput,
   deferOption,
   holdInput,
   holdView,
+  pinView,
+  quoteDecisionInput,
   rescheduleInput,
   rescheduleQuery,
   rescheduleView,
   shareView,
   waitlistInput,
+  type CheckInInput,
   type DeferOption,
   type HoldInput,
   type RescheduleView,
@@ -248,6 +267,69 @@ export class BookingsController {
   async seen(@CurrentParty() p: Party, @Param('id', IdParam) id: string) {
     await this.bookings.owned(p, id);
     await withTx(this.db, (tx) => callSeen(tx, id));
+  }
+
+  /** The customer says they are here, with the code on the shop's screen or their phone's position. */
+  @Post('bookings/:id/check-in')
+  @HttpCode(200)
+  @Contract({ body: checkInInput, response: bookingView })
+  async arrive(
+    @CurrentParty() p: Party,
+    @TraceId() traceId: string,
+    @Param('id', IdParam) id: string,
+    @Body(new Zod(checkInInput)) proof: CheckInInput,
+  ) {
+    await this.bookings.owned(p, id);
+    await rateLimit(this.redis, `arrive:${scopeOf(p)}`, 20, 600);
+    await withTx(this.db, (tx) =>
+      checkIn(tx, { bookingId: id, actor: actorOf(p, traceId), proof }, this.config),
+    );
+    return this.bookings.view(p, id);
+  }
+
+  /**
+   * The only place a PIN ever leaves the server: to the booking's own customer, when it can be used. Staff, live
+   * messages, notifications and logs never have it.
+   */
+  @Get('bookings/:id/pin')
+  @Header('Cache-Control', 'no-store')
+  @Contract({ response: pinView })
+  async pin(@CurrentParty() p: Party, @TraceId() traceId: string, @Param('id', IdParam) id: string) {
+    await this.bookings.owned(p, id);
+    await rateLimit(this.redis, `pin:${scopeOf(p)}`, 60, 600);
+    return withTx(this.db, (tx) =>
+      customerPin(tx, { bookingId: id, actor: actorOf(p, traceId) }, this.config),
+    );
+  }
+  /** Replaces the PIN, for example after someone else saw it. The old one stops working at once. */
+  @Post('bookings/:id/pin/reissue')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Contract({ response: pinView })
+  async newPin(@CurrentParty() p: Party, @TraceId() traceId: string, @Param('id', IdParam) id: string) {
+    await this.bookings.owned(p, id);
+    await rateLimit(this.redis, `pin-new:${id}`, 5, 600);
+    return withTx(this.db, (tx) =>
+      customerPin(tx, { bookingId: id, actor: actorOf(p, traceId), renew: true }, this.config),
+    );
+  }
+
+  /** Answers a price for drop-off work. The amount is repeated, so nobody agrees to one they did not see. */
+  @Post('bookings/:id/quotes/:quoteId')
+  @HttpCode(200)
+  @Contract({ body: quoteDecisionInput, response: bookingView })
+  async quote(
+    @CurrentParty() p: Party,
+    @TraceId() traceId: string,
+    @Param('id', IdParam) id: string,
+    @Param('quoteId', IdParam) quoteId: string,
+    @Body(new Zod(quoteDecisionInput)) body: z.output<typeof quoteDecisionInput>,
+  ) {
+    await this.bookings.owned(p, id);
+    await withTx(this.db, (tx) =>
+      decideQuote(tx, { bookingId: id, quoteId, ...body, actor: actorOf(p, traceId) }),
+    );
+    return this.bookings.view(p, id);
   }
 
   /** A read-only link for family. A new link replaces the old one. */

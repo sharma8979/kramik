@@ -2,7 +2,7 @@
 
 Less waiting. More living. A local-services marketplace with booking and live queues, for India.
 
-**In development.** Working today: search and business pages, booking for a fixed time or the live queue, live tracking, the provider's queue and calendar, provider registration and set-up, admin review, sign-in and roles. Starting and completing a service, reminders and online payment are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
+**In development.** Working today: search and business pages, booking for a fixed time or the live queue, live tracking, check-in and service PIN, starting and finishing, reminders, the waiting-room screen, drop-off work, the provider's queue and calendar, provider registration and set-up, admin review, sign-in and roles. Payment, reviews and reports are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
 
 ## Requirements
 
@@ -61,6 +61,10 @@ Development only. No SMS is sent: the sign-in page shows the code. All seeded bu
 1. Sign in as the business owner, open **Neem Street Salon** and choose **Open queue**. Leave that page open: customers can join only while someone is running the queue.
 2. In a private window, find the same shop, choose **Book** and join as the customer or as a guest.
 3. Call the customer from the queue page and watch their page change.
+4. Choose **Arrived**. The customer's page now shows a 6-digit PIN. Choose **Start**, type the PIN, and later **Finish**.
+5. Messages are simulated. http://localhost:3100/dev/messages lists what would have been sent.
+
+**QR poster** also makes the link for a waiting-room screen. To try drop-off work, sign in as the platform admin, switch on **Vehicles**, then open **Pahiya Auto Care**.
 
 The shop is open from 9:00 to 21:00 India time. Outside those hours you can still book a later time.
 
@@ -79,7 +83,7 @@ Do not run the integration and browser suites together: they share the test data
 
 Uploaded documents and photos are stored in `STORAGE_DIR`, by default `.storage`, which Git ignores.
 
-Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. No real SMS, push, map, payment or storage provider is integrated, so neither can start in those environments yet.
+Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. Real browser push is free: run `pnpm keys:push`, add the two keys to `.env` and set `PUSH_ADAPTER=webpush`. No real SMS, map, payment or storage provider is integrated, so neither can start in those environments yet.
 
 ## Whole stack in containers
 

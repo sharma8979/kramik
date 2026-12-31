@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuid } from './contracts';
+import { language, uuid } from './contracts';
 import { branchAvailability, policyRules, pricing, resourceType, recordStatus } from './marketplace';
 import {
   BOOKABLE_MODES,
@@ -8,7 +8,10 @@ import {
   CLOSED_REASONS,
   CONFIDENCES,
   DEFER_MINUTES,
+  JOB_STAGES,
+  OUTCOMES,
   RELATIONSHIPS,
+  START_EXCEPTIONS,
 } from './values';
 
 const when = z.iso.datetime();
@@ -20,6 +23,11 @@ export const bookingStatus = z.enum(BOOKING_STATUSES);
 export const bookingSource = z.enum(BOOKING_SOURCES);
 export const etaConfidence = z.enum(CONFIDENCES);
 export const closedReason = z.enum(CLOSED_REASONS);
+export const startException = z.enum(START_EXCEPTIONS);
+export type StartExceptionKey = z.infer<typeof startException>;
+export const outcome = z.enum(OUTCOMES);
+export const jobStage = z.enum(JOB_STAGES);
+export type JobStageKey = z.infer<typeof jobStage>;
 export type BookingStatusKey = z.infer<typeof bookingStatus>;
 export type ClosedReason = z.infer<typeof closedReason>;
 
@@ -84,12 +92,23 @@ export const availabilityView = z.object({
   policy: policyRules.pick({ graceMinutes: true, cancellation: true, holdSeconds: true }),
   live: z.object({ closed: closedReason.nullable(), eta: etaView.nullable() }),
   fixed: z.object({ closed: closedReason.nullable(), slots: z.array(slotView) }),
+  /** Days on which the shop can still take something in. Null when it does not work this way. */
+  dropOff: z
+    .object({
+      closed: closedReason.nullable(),
+      days: z.array(z.object({ date: z.iso.date(), from: when, to: when, left: z.number().int() })),
+    })
+    .nullable(),
 });
 export type AvailabilityView = z.infer<typeof availabilityView>;
 
 /* ---------- hold and booking ---------- */
 export const guestSessionInput = z
-  .object({ challengeId: uuid, code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') })
+  .object({
+    challengeId: uuid,
+    code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+    language: language.default('en'),
+  })
   .strict();
 export const guestView = z.object({ phoneMasked: z.string(), expiresAt: when });
 export type GuestView = z.infer<typeof guestView>;
@@ -100,6 +119,11 @@ export const holdInput = z
     staffId,
     mode: bookableMode,
     startAt: instant.nullish().transform((v) => v ?? null),
+    /** Only for drop-off: the day it will be brought in. */
+    date: z.iso
+      .date()
+      .nullish()
+      .transform((v) => v ?? null),
     source: z.enum(['ONLINE', 'QR']).default('ONLINE'),
     rebookOfId: uuid.nullish().transform((v) => v ?? null),
   })
@@ -107,6 +131,10 @@ export const holdInput = z
   .refine((v) => (v.mode === 'FIXED') === (v.startAt !== null), {
     path: ['startAt'],
     message: 'Choose a time for an appointment only',
+  })
+  .refine((v) => (v.mode === 'DROP_OFF') === (v.date !== null), {
+    path: ['date'],
+    message: 'Choose a day to drop off',
   });
 export type HoldInput = z.output<typeof holdInput>;
 const shopView = z.object({
@@ -181,6 +209,8 @@ export const trackView = z.object({
   calledAt: when.nullable(),
   graceDeadline: when.nullable(),
   arrived: z.boolean(),
+  startedAt: when.nullable(),
+  completedAt: when.nullable(),
   version: z.number().int(),
   now: when,
 });
@@ -188,6 +218,8 @@ export type TrackView = z.infer<typeof trackView>;
 export const offerView = z.object({ id: uuid, startAt: when, endAt: when, expiresAt: when });
 export const bookingListItem = z.object({
   id: uuid,
+  branchId: uuid,
+  canCheckIn: z.boolean(),
   reference: z.string(),
   token: z.number().int(),
   status: bookingStatus,
@@ -207,6 +239,21 @@ export const bookingListQuery = z.object({
   cursor: uuid.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
+/** Drop-off work as its customer sees it. */
+export const jobView = z.object({
+  /** Null until it has been handed over. */
+  stage: jobStage.nullable(),
+  estimatedPickup: when.nullable(),
+  /** The amount agreed so far; null while a price is still open. */
+  agreedMinor: paise.nullable(),
+  quote: z
+    .object({ id: uuid, version: z.number().int(), amountMinor: paise, description: z.string() })
+    .nullable(),
+  timeline: z.array(
+    z.object({ stage: jobStage, at: when, note: z.string().nullable(), estimatedPickup: when.nullable() }),
+  ),
+});
+export type JobView = z.infer<typeof jobView>;
 export const bookingView = z.object({
   id: uuid,
   reference: z.string(),
@@ -227,7 +274,18 @@ export const bookingView = z.object({
     rescheduleSameDayOnly: z.boolean(),
     defer: z.boolean(),
     waitlist: z.boolean(),
+    checkIn: z.boolean(),
+    /** The PIN can be shown now: it is their turn, they are here, and the shop asks for one. */
+    pin: z.boolean(),
   }),
+  service: z.object({
+    pinRequired: z.boolean(),
+    /** How it began without a PIN, so the customer always knows. */
+    startException: startException.nullable(),
+    outcome: outcome.nullable(),
+    finalAmountMinor: paise.nullable(),
+  }),
+  job: jobView.nullable(),
   cancelReason: z.string().nullable(),
   cancelFeeMinor: paise,
   waiting: z.object({ id: uuid }).nullable(),
@@ -299,6 +357,16 @@ export const boardEntry = z.object({
   callSeenAt: when.nullable(),
   graceDeadline: when.nullable(),
   startedAt: when.nullable(),
+  /** This person may enter the PIN or finish this service. */
+  canServe: z.boolean(),
+  pinRequired: z.boolean(),
+  /** Nobody's phone is linked, so there is no PIN to ask for. */
+  noPhone: z.boolean(),
+  priority: z.boolean(),
+  totalMinor: paise,
+  /** The final price has to be entered, because only a range or no price was agreed. */
+  priceOpen: z.boolean(),
+  maxTotalMinor: paise.nullable(),
 });
 export type BoardEntry = z.infer<typeof boardEntry>;
 export const boardView = z.object({
@@ -314,6 +382,10 @@ export const boardView = z.object({
     bookable: closedReason.nullable(),
   }),
   canOperate: z.boolean(),
+  /** May start a service without a PIN, with a reason. */
+  canExcept: z.boolean(),
+  /** May move someone ahead for care reasons. */
+  canPrioritise: z.boolean(),
   date: z.iso.date(),
   today: z.iso.date(),
   now: when,
@@ -350,8 +422,14 @@ export const walkInInput = z
       .transform((v) => v || null),
     /** Empty: join today's queue now. Otherwise an appointment taken by staff, for example on the phone. */
     startAt: instant.nullish().transform((v) => v ?? null),
+    /** Something is being left at the counter to be worked on. */
+    dropOff: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .refine((v) => !(v.dropOff && (v.startAt || v.staffId)), {
+    path: ['dropOff'],
+    message: 'A drop-off has no time or person',
+  });
 export const walkInView = z.object({
   bookingId: uuid,
   token: z.number().int(),

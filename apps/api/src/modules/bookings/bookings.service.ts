@@ -5,9 +5,12 @@ import {
   boardConfidence,
   bookingQuote,
   closedReason,
+  dropOffDays,
   etaOf,
   etaOfPlan,
   feeNow,
+  JOB_INCLUDE,
+  jobFacts,
   loadBoard,
   notFound,
   openSlots,
@@ -51,7 +54,11 @@ const INCLUDE = {
     include: { slotOffers: { where: { status: 'OFFERED' } } },
   },
   bookingShares: true,
+  jobStatusEvents: JOB_INCLUDE.jobStatusEvents,
+  quotes: JOB_INCLUDE.quotes,
 } satisfies Prisma.BookingInclude;
+/** Kept for the shop's and the platform's records, not shown to the customer. */
+const PRIVATE_EVENTS = ['PIN_FAILED', 'PIN_ISSUED', 'PRIORITY_CHANGED', 'JOB_UPDATED'];
 type Loaded = Prisma.BookingGetPayload<{ include: typeof INCLUDE }>;
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
 
@@ -104,6 +111,7 @@ export class BookingsService {
     const fixedClosed = closedReason(day, 'FIXED', this.stale);
     const slots = fixedClosed ? [] : openSlots(day, probe);
     const { graceMinutes, cancellation, holdSeconds } = today.branch.rules;
+    const dropClosed = closedReason(today, 'DROP_OFF', this.stale);
     return {
       branchId,
       today: today.branch.today,
@@ -123,6 +131,19 @@ export class BookingsService {
           endAt: new Date(s.end).toISOString(),
         })),
       },
+      dropOff: today.branch.modes.includes('DROP_OFF')
+        ? {
+            closed: dropClosed,
+            days: dropClosed
+              ? []
+              : (await dropOffDays(this.db, today.branch)).map((d) => ({
+                  date: d.date,
+                  from: d.from.toISOString(),
+                  to: d.to.toISOString(),
+                  left: d.left,
+                })),
+          }
+        : null,
     };
   }
 
@@ -166,7 +187,7 @@ export class BookingsService {
       token: e.tokenNumber,
       status: b.status,
       mode: b.mode as TrackView['mode'],
-      scheduledStart: b.mode === 'FIXED' ? iso(b.scheduledStart) : null,
+      scheduledStart: b.mode === 'LIVE_QUEUE' ? null : iso(b.scheduledStart),
       eta:
         waiting && isToday && e.estimatedStart && e.estimatedStartLow && e.estimatedStartHigh && e.position
           ? etaOf(
@@ -187,6 +208,8 @@ export class BookingsService {
       calledAt: iso(b.calledAt),
       graceDeadline: iso(b.graceDeadline),
       arrived: !!b.checkedInAt,
+      startedAt: iso(b.startedAt),
+      completedAt: iso(b.completedAt),
       version: s.version,
       now: s.now.toISOString(),
     };
@@ -207,7 +230,11 @@ export class BookingsService {
     const s = await this.shop(b.branchId);
     const rules = b.policyVersion.rules as unknown as PolicyRules;
     const now = s.now;
-    const may = (a: BookingAction) => transition(b, a, { actor: 'CUSTOMER', now }).ok;
+    const dropOff = b.mode === 'DROP_OFF';
+    const may = (a: BookingAction) =>
+      (!dropOff || a === 'CANCEL') && transition(b, a, { actor: 'CUSTOMER', now }).ok;
+    const today = b.queueEntry!.queueDate.toISOString().slice(0, 10) === s.today;
+    const job = dropOff ? jobFacts(b) : null;
     const waiting = b.waitlistEntries[0];
     const offer = waiting?.slotOffers.find((o) => o.expiresAt > now);
     const future = b.scheduledStart !== null && b.scheduledStart > now;
@@ -229,7 +256,34 @@ export class BookingsService {
         reschedule: may('RESCHEDULE') && !b.checkedInAt,
         rescheduleSameDayOnly: may('RESCHEDULE') && sameDayOnly(b, rules, now.getTime(), 'CUSTOMER'),
         defer: may('DEFER') && !b.checkedInAt && deferrals < 3,
-        waitlist: b.status === 'SCHEDULED' && future && !b.checkedInAt,
+        waitlist: b.mode === 'FIXED' && b.status === 'SCHEDULED' && future && !b.checkedInAt,
+        checkIn: may('CHECK_IN') && !b.checkedInAt && today,
+        pin: job
+          ? b.status === 'IN_SERVICE' && job.stage === 'READY'
+          : rules.pin.required && b.status === 'CALLED' && !!b.checkedInAt,
+      },
+      service: {
+        pinRequired: dropOff || rules.pin.required,
+        startException: b.startException,
+        outcome: b.outcome,
+        finalAmountMinor: b.finalAmountMinor,
+      },
+      job: job && {
+        stage: job.stage,
+        estimatedPickup: iso(job.estimatedPickup),
+        agreedMinor: job.agreedMinor,
+        quote: job.pending && {
+          id: job.pending.id,
+          version: job.pending.version,
+          amountMinor: job.pending.amountMinor,
+          description: job.pending.description,
+        },
+        timeline: job.events.map((e) => ({
+          stage: e.stage,
+          at: e.createdAt.toISOString(),
+          note: e.note,
+          estimatedPickup: iso(e.estimatedPickup),
+        })),
       },
       cancelReason: b.cancelReason,
       cancelFeeMinor: b.cancelFeeMinor,
@@ -243,16 +297,19 @@ export class BookingsService {
           }
         : null,
       shared: b.bookingShares.some((x) => !x.revokedAt && !x.claimable && x.expiresAt > now),
-      events: b.serviceEvents.map((e) => {
+      events: b.serviceEvents.flatMap((e) => {
+        if (PRIVATE_EVENTS.includes(e.type)) return [];
         const m = e.metadata as { by?: 'CUSTOMER' | 'STAFF' | 'SYSTEM'; from?: string; to?: string };
         const moved = e.type === 'RESCHEDULED';
-        return {
-          type: e.type,
-          at: e.recordedAt.toISOString(),
-          by: m.by ?? 'SYSTEM',
-          from: (moved && m.from) || null,
-          to: (moved && m.to) || null,
-        };
+        return [
+          {
+            type: e.type,
+            at: e.recordedAt.toISOString(),
+            by: m.by ?? 'SYSTEM',
+            from: (moved && m.from) || null,
+            to: (moved && m.to) || null,
+          },
+        ];
       }),
       createdAt: b.createdAt.toISOString(),
     };
@@ -288,6 +345,10 @@ export class BookingsService {
       nextCursor: rows.length > q.limit ? items.at(-1)!.id : null,
       items: items.map((b) => ({
         id: b.id,
+        branchId: b.branchId,
+        /** Can still check in today. */
+        canCheckIn:
+          b.mode !== 'DROP_OFF' && !b.checkedInAt && ['SCHEDULED', 'WAITING', 'CALLED'].includes(b.status),
         reference: b.reference,
         token: b.queueEntry!.tokenNumber,
         status: b.status,

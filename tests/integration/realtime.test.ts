@@ -1,5 +1,5 @@
 import { createDb, type Db, type LiveEvent } from '@kramik/server';
-import type { BookingView, WalkInView } from '@kramik/shared';
+import type { BookingView, DisplayLinkView, WalkInView } from '@kramik/shared';
 import { RealtimeService } from '@kramik/api';
 import { queueConsumers, startWorker } from '@kramik/worker';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +21,7 @@ beforeAll(async () => {
   // No periodic sweep here: it would change shops that other test files are using at the same moment.
   worker = await startWorker(config, (redis) => queueConsumers(config, redis), {
     queueName: `test-live-${randomUUID()}`,
-    only: ['booking', 'branch'],
+    only: ['booking', 'branch', 'inbox'],
   });
 });
 afterAll(async () => {
@@ -154,4 +154,32 @@ it('links a walk-in’s phone to live updates before they claim the booking', as
   expect((await phone.watch({ kind: 'shared', token: w.claimPath.slice(3) })).ok).toBe(true);
   data(await staff.post(`/provider/bookings/${w.bookingId}/call`));
   await phone.until('booking.called');
+});
+
+it('keeps the waiting-room screen and the inbox live, and tells neither who is who', async () => {
+  const shop = await makeShop(db);
+  const [a, b, staff] = [await customer(), await customer(), await customer(shop.ownerId)];
+  const mine = await book(a, holdBody(shop));
+  const display = `/provider/branches/${shop.branchId}/display`;
+  const link = async (enabled: boolean) =>
+    data<DisplayLinkView>(await staff.post(display, { enabled }))
+      .path?.split('/')
+      .pop();
+  const token = (await link(true))!;
+  const [screen, inbox, other] = [await connect(''), await connect(a.cookie), await connect(b.cookie)];
+  expect(await screen.watch({ kind: 'display', token })).toEqual({ ok: true });
+  expect(await inbox.watch({ kind: 'inbox' })).toEqual({ ok: true });
+  expect(await other.watch({ kind: 'inbox' })).toEqual({ ok: true });
+  expect((await (await connect('')).watch({ kind: 'inbox' })).code).toBe('UNAUTHENTICATED');
+
+  data(await staff.post(`/provider/bookings/${mine.id}/call`));
+  await screen.until('queue.updated');
+  const news = await inbox.until('notification.new');
+  expect(Object.keys(news).sort()).toEqual(['aggregateId', 'at', 'eventId', 'type', 'version']);
+  expect(JSON.stringify(screen.seen)).not.toContain(mine.id);
+  expect(other.seen).toEqual([]);
+
+  // An old link stops working for updates too.
+  await link(false);
+  expect((await (await connect('')).watch({ kind: 'display', token })).code).toBe('NOT_FOUND');
 });

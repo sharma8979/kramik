@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { clockRange, countdown, dayAndTime, minutesUntil, priceText } from '@/lib/format';
+import { clock, clockRange, countdown, dayAndTime, minutesUntil, priceText } from '@/lib/format';
 import { useParty, useSave, useServerNow } from '@/lib/hooks';
 import { PhoneCode } from '../phone-code';
 import { useT } from '../providers';
@@ -25,7 +25,7 @@ import {
   Skeleton,
 } from '../ui';
 import { PolicyNotes, QuoteTable } from './quote';
-import { SlotPicker } from './slots';
+import { DayPicker, SlotPicker } from './slots';
 
 const STEPS = ['services', 'time', 'review'] as const;
 const STEP_NAMES = { services: 'stepServices', time: 'stepTime', review: 'stepReview' } as const;
@@ -35,7 +35,7 @@ interface Choices {
   serviceIds: string[];
   /** Empty = anyone. */
   staffId: string;
-  mode: 'LIVE_QUEUE' | 'FIXED' | '';
+  mode: 'LIVE_QUEUE' | 'FIXED' | 'DROP_OFF' | '';
   date: string;
   startAt: string;
 }
@@ -156,7 +156,13 @@ function Time({ shop, choice, go, reserve, submit }: StepProps) {
   const { eta, closed } = a.live;
   const free = !q.isPlaceholderData && a.fixed.slots.some((s) => s.startAt === startAt);
   const wait = eta ? minutesUntil(eta.start, q.dataUpdatedAt) : 0;
-  const ready = mode === 'LIVE_QUEUE' ? !closed : mode === 'FIXED' && free;
+  const drop = a.dropOff;
+  const ready =
+    mode === 'LIVE_QUEUE'
+      ? !closed
+      : mode === 'DROP_OFF'
+        ? !!drop?.days.some((d) => d.date === date && d.left > 0)
+        : mode === 'FIXED' && free;
   return (
     <>
       <Title>{t('chooseTime')}</Title>
@@ -202,6 +208,19 @@ function Time({ shop, choice, go, reserve, submit }: StepProps) {
             <span className="block text-sm text-muted-strong">{t('pickTimeBody')}</span>
           </Choice>
         )}
+        {drop && (
+          <Choice
+            name="mode"
+            checked={mode === 'DROP_OFF' && !drop.closed}
+            disabled={!!drop.closed || !!staffId}
+            onChange={() => go({ mode: 'DROP_OFF', start: null, date: null }, true)}
+          >
+            <span className="font-medium">{t('dropOff')}</span>
+            <span className="block text-sm text-muted-strong">
+              {t(drop.closed ? `why_${drop.closed}` : staffId ? 'dropOffAnyone' : 'dropOffBody')}
+            </span>
+          </Choice>
+        )}
       </div>
       {mode === 'FIXED' && (
         <div className="mt-8">
@@ -216,6 +235,17 @@ function Time({ shop, choice, go, reserve, submit }: StepProps) {
             value={startAt}
             onDate={(d) => go({ date: d, start: null }, true)}
             onPick={(s) => go({ start: s }, true)}
+          />
+        </div>
+      )}
+      {mode === 'DROP_OFF' && drop && !drop.closed && (
+        <div className="mt-8">
+          <DayPicker
+            days={drop.days}
+            today={a.today}
+            timezone={tz}
+            value={date}
+            onPick={(d) => go({ date: d }, true)}
           />
         </div>
       )}
@@ -244,7 +274,7 @@ interface StepProps {
   submit: () => void;
 }
 function Identity({ showDevInbox, onDone }: { showDevInbox: boolean; onDone: () => void }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const qc = useQueryClient();
   const path = usePathname();
   const params = useSearchParams();
@@ -257,7 +287,7 @@ function Identity({ showDevInbox, onDone }: { showDevInbox: boolean; onDone: () 
         body={t('confirmPhoneBody')}
         showDevInbox={showDevInbox}
         onCode={async (v) => {
-          qc.setQueryData(['guest'], await api('/guest-sessions', 'POST', v));
+          qc.setQueryData(['guest'], await api('/guest-sessions', 'POST', { ...v, language: lang }));
           onDone();
         }}
       />
@@ -326,7 +356,9 @@ function Review({
       <div>
         <Title>{t('reviewTitle')}</Title>
         <p className="rounded-lg bg-brand-soft px-4 py-3 text-brand-dark tabular-nums">
-          {t(hold.mode === 'FIXED' ? 'heldFor' : 'priceFor', { time: countdown(left) })}
+          {t(hold.mode === 'LIVE_QUEUE' ? 'priceFor' : hold.mode === 'FIXED' ? 'heldFor' : 'placeHeldFor', {
+            time: countdown(left),
+          })}
         </p>
       </div>
       <section aria-label={t('summary')}>
@@ -335,6 +367,7 @@ function Review({
             <dt className="text-sm text-muted-strong">{t('whenLabel')}</dt>
             <dd className="font-medium">
               {hold.startAt ? dayAndTime(hold.startAt, lang, shop.timezone, now, t) : t('placeAtConfirm')}
+              {hold.mode === 'DROP_OFF' && hold.endAt && ` – ${clock(hold.endAt, lang, shop.timezone)}`}
               {eta && (
                 <span className="block font-normal tabular-nums">
                   {t('likely', { range: clockRange(eta.low, eta.high, lang, shop.timezone) })}
@@ -342,10 +375,12 @@ function Review({
               )}
             </dd>
           </div>
-          <div>
-            <dt className="text-sm text-muted-strong">{t('withStaff')}</dt>
-            <dd className="font-medium">{quote.staffName ?? t('anyone')}</dd>
-          </div>
+          {hold.mode !== 'DROP_OFF' && (
+            <div>
+              <dt className="text-sm text-muted-strong">{t('withStaff')}</dt>
+              <dd className="font-medium">{quote.staffName ?? t('anyone')}</dd>
+            </div>
+          )}
         </dl>
         <QuoteTable quote={quote} />
         <div className="mt-4">
@@ -563,11 +598,14 @@ export function BookingWizard({ showDevInbox }: { showDevInbox: boolean }) {
     // Anything no longer offered is dropped, for example when booking again months later.
     serviceIds: branch.services.map((s) => s.id).filter((id) => get('services').split(',').includes(id)),
     staffId: get('staff'),
-    mode: mode === 'LIVE_QUEUE' || mode === 'FIXED' ? mode : '',
+    mode: mode === 'LIVE_QUEUE' || mode === 'FIXED' || mode === 'DROP_OFF' ? mode : '',
     date: get('date'),
     startAt: get('start'),
   };
-  const complete = choice.mode === 'LIVE_QUEUE' || (choice.mode === 'FIXED' && !!choice.startAt);
+  const complete =
+    choice.mode === 'LIVE_QUEUE' ||
+    (choice.mode === 'FIXED' && !!choice.startAt) ||
+    (choice.mode === 'DROP_OFF' && !!choice.date);
   const asked = STEPS.find((s) => s === get('step')) ?? 'services';
   const step: Step = !choice.serviceIds.length
     ? 'services'
@@ -581,6 +619,7 @@ export function BookingWizard({ showDevInbox }: { showDevInbox: boolean }) {
       staffId: choice.staffId || null,
       mode: choice.mode,
       startAt: choice.mode === 'FIXED' ? choice.startAt : null,
+      date: choice.mode === 'DROP_OFF' ? choice.date : null,
       source: get('source') === 'qr' ? 'QR' : 'ONLINE',
       rebookOfId: get('rebook') || null,
     });

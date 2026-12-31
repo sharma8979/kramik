@@ -1,6 +1,6 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { devSmsKey, notFound } from '@kramik/server';
+import { devMessages, devSmsKey, notFound } from '@kramik/server';
 import { indianMobile } from '@kramik/shared';
 import type { Redis } from '@kramik/server';
 import { z } from 'zod';
@@ -20,5 +20,10 @@ export class DevController {
     const code = await this.redis.get(devSmsKey(q.phone));
     if (!code) throw notFound('Message');
     return { code };
+  }
+  /** Messages that would have been sent. Nothing here ever left this computer. */
+  @Get('messages')
+  messages() {
+    return devMessages(this.redis);
   }
 }

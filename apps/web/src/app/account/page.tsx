@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ListingCard } from '@/components/listing';
 import { useT } from '@/components/providers';
+import { turnOffPush } from '@/lib/push';
 import { Alert, Badge, Button, Failure, Field, SignInPrompt, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { deviceName } from '@/lib/format';
@@ -230,7 +231,11 @@ export default function AccountPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const out = useMutation({
-    mutationFn: () => api('/auth/logout', 'POST'),
+    mutationFn: async () => {
+      // Before the session ends, while this device may still be taken off the list.
+      await turnOffPush().catch(() => undefined);
+      return api('/auth/logout', 'POST');
+    },
     onSuccess: () => {
       // Private data must not outlive the session. "me" becomes signed out at once, without a refetch.
       qc.setQueryData(['me'], null);

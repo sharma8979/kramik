@@ -33,8 +33,14 @@ export const clock = (iso: string | number, lang: Lang, timeZone: string) =>
 /** A whole hour such as "9 am", for the side of a calendar. */
 export const hourText = (hour: number, lang: Lang) =>
   new Intl.DateTimeFormat(locale(lang), { hour: 'numeric', timeZone: 'UTC' }).format(hour * 3600_000);
-export const clockRange = (from: string, to: string, lang: Lang, timeZone: string) =>
-  clockFormat(lang, timeZone).formatRange(new Date(from), new Date(to));
+export function clockRange(from: string, to: string, lang: Lang, timeZone: string) {
+  const f = clockFormat(lang, timeZone);
+  const [a, b] = [new Date(from), new Date(to)];
+  // Across midnight formatRange adds both dates, which is far more than an estimate needs.
+  return dayKey(from, timeZone) === dayKey(to, timeZone)
+    ? f.formatRange(a, b)
+    : `${f.format(a)} – ${f.format(b)}`;
+}
 /** The shop's calendar day, as YYYY-MM-DD. */
 export const dayKey = (iso: string | number, timeZone: string) =>
   new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' }).format(new Date(iso));

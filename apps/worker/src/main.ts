@@ -1,11 +1,13 @@
 import { loadConfig } from '@kramik/server';
-import { queueConsumers, sweep } from './consumers';
+import { periodicWork, queueConsumers } from './consumers';
 import { startWorker } from './worker';
 
 Promise.resolve()
   .then(() => {
     const config = loadConfig();
-    return startWorker(config, (redis) => queueConsumers(config, redis), { periodic: sweep });
+    return startWorker(config, (redis) => queueConsumers(config, redis), {
+      periodic: (redis) => periodicWork(config, redis),
+    });
   })
   .then((w) => {
     for (const s of ['SIGINT', 'SIGTERM'] as const)

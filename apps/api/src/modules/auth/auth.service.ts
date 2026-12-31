@@ -96,15 +96,27 @@ export class AuthService {
   }
 
   /** Opens a guest session: enough to book and manage bookings made with this phone, and nothing else. */
-  async startGuest(challengeId: string, code: string, ip: string) {
+  async startGuest(challengeId: string, code: string, ip: string, language: 'en' | 'hi') {
     const phone = await this.checkCode(challengeId, code, ip, 'GUEST');
     const token = randomToken();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + GUEST_TTL_DAYS * 86_400_000);
     await withTx(this.db, async (tx) => {
       await this.consume(tx, challengeId);
+      // What this number chose before still holds: the same person has only opened a new session.
+      const before = await tx.guestSession.findFirst({
+        where: { verifiedPhone: phone },
+        orderBy: { createdAt: 'desc' },
+      });
       const g = await tx.guestSession.create({
-        data: { verifiedPhone: phone, tokenDigest: digest(token), verifiedAt: now, expiresAt },
+        data: {
+          verifiedPhone: phone,
+          tokenDigest: digest(token),
+          verifiedAt: now,
+          expiresAt,
+          language,
+          ...(before && { reminderMinutes: before.reminderMinutes, smsConsent: before.smsConsent }),
+        },
       });
       await audit(tx, {
         actorId: null,
@@ -125,6 +137,10 @@ export class AuthService {
     return { guestId: g.id, phone: g.verifiedPhone };
   }
   async endGuest(token: string) {
+    await this.db.pushSubscription.updateMany({
+      where: { guestSession: { tokenDigest: digest(token) }, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
     await this.db.guestSession.updateMany({
       where: { tokenDigest: digest(token), revokedAt: null },
       data: { revokedAt: new Date() },

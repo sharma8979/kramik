@@ -5,7 +5,17 @@ import { AppError } from './errors';
 export { Prisma } from '@prisma/client';
 export type Db = PrismaClient;
 export type Tx = Prisma.TransactionClient;
-export const createDb = (url: string): Db => new PrismaClient({ datasourceUrl: url, log: [] });
+/**
+ * PostgreSQL would compile some of our short queries to machine code first, because it cannot guess how few rows
+ * `branch_windows` returns. That takes many times longer than running them.
+ */
+export const createDb = (url: string): Db =>
+  new PrismaClient({
+    datasourceUrl: /[?&]options=/.test(url)
+      ? url
+      : `${url}${url.includes('?') ? '&' : '?'}options=-c%20jit%3Doff`,
+    log: [],
+  });
 
 /** Postgres SQLSTATE behind a Prisma error, if any. */
 export function sqlState(e: unknown): string | undefined {

@@ -32,10 +32,15 @@ export type Consumer = {
   effect: (tx: Tx, job: EventJob) => Promise<void>;
 };
 
+/** Repeating work. One piece never runs twice at once in this process. */
+export interface Periodic {
+  name: string;
+  everySeconds: number;
+  run: (db: Db, log: Logger) => Promise<void>;
+}
 export interface WorkerOptions {
   queueName?: string;
-  /** Extra periodic work, run every QUEUE_SWEEP_SECONDS and never twice at once in this process. */
-  periodic?: (db: Db, config: Config, log: Logger) => Promise<void>;
+  periodic?: (redis: Redis) => Periodic[];
   /** Limits this worker to some aggregate types. Tests use it to stay out of each other's way. */
   only?: string[];
 }
@@ -115,21 +120,20 @@ export async function startWorker(
       if (!delivered) await new Promise((r) => setTimeout(r, config.OUTBOX_POLL_MS));
     }
   })();
-  const chores = (async () => {
-    while (periodic && !stopping) {
-      await periodic(db, config, log).catch((e: unknown) =>
-        log.error({ err: e instanceof Error ? e.message : 'unknown' }, 'periodic work failed'),
+  const chores = (periodic?.(producer) ?? []).map(async ({ name, everySeconds, run }) => {
+    while (!stopping) {
+      await run(db, log).catch((e: unknown) =>
+        log.error({ job: name, err: e instanceof Error ? e.message : 'unknown' }, 'periodic work failed'),
       );
-      for (let i = 0; i < config.QUEUE_SWEEP_SECONDS * 4 && !stopping; i++)
-        await new Promise((r) => setTimeout(r, 250));
+      for (let i = 0; i < everySeconds * 4 && !stopping; i++) await new Promise((r) => setTimeout(r, 250));
     }
-  })();
+  });
   log.info({ consumers: consumers.map((c) => c.name) }, 'worker started');
   return {
     queue,
     async stop() {
       stopping = true;
-      await Promise.all([loop, chores]);
+      await Promise.all([loop, ...chores]);
       await worker.close();
       await queue.close();
       producer.disconnect();

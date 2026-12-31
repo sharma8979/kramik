@@ -27,7 +27,10 @@ const schema = z.object({
   QUEUE_STALE_AFTER_SECONDS: int(900),
   QUEUE_SWEEP_SECONDS: int(30),
   SMS_ADAPTER: adapter,
-  PUSH_ADAPTER: adapter,
+  /** Real browser push needs no paid service, only a VAPID key pair (`pnpm keys:push`). */
+  PUSH_ADAPTER: z.enum(['dev', 'webpush']).default('dev'),
+  VAPID_PUBLIC_KEY: z.string().min(80).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(40).optional(),
   MAPS_ADAPTER: adapter,
   PAYMENT_ADAPTER: adapter,
   STORAGE_ADAPTER: adapter,
@@ -43,6 +46,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       `Invalid configuration: ${parsed.error.issues.map((i) => `${i.path.join('.')} (${i.code})`).join(', ')}`,
     );
   const c = parsed.data;
+  if (c.PUSH_ADAPTER === 'webpush' && !(c.VAPID_PUBLIC_KEY && c.VAPID_PRIVATE_KEY))
+    throw new Error(
+      'Invalid configuration: PUSH_ADAPTER=webpush needs VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY',
+    );
   const deployed = c.APP_ENV === 'production' || c.APP_ENV === 'staging';
   if (deployed) {
     const problems: string[] = [];

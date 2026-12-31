@@ -31,15 +31,16 @@ export function useBranch(id: string) {
 export function BranchNav({ id, className }: { id: string; className?: string }) {
   const { t } = useT();
   const path = usePathname();
-  const { can } = useBranch(id);
+  const { branch, can } = useBranch(id);
   const base = `/provider/branches/${id}`;
-  const daily = ['queue', 'calendar', 'poster'].some((s) => path === `${base}/${s}`);
+  const daily = ['queue', 'calendar', 'jobs', 'poster'].some((s) => path === `${base}/${s}`);
   return (
     <nav aria-label={t('business')} className={cn('-mx-4 overflow-x-auto px-4 print:hidden', className)}>
       <ul className="flex gap-1">
         {[
           { href: `${base}/queue`, label: t('queue'), show: true },
           { href: `${base}/calendar`, label: t('calendar'), show: true },
+          { href: `${base}/jobs`, label: t('jobs'), show: !!branch?.modes.includes('DROP_OFF') },
           { href: `${base}/poster`, label: t('poster'), show: true },
           { href: `${base}/details`, label: t('setup'), show: can('branch.settings') },
         ]

@@ -74,6 +74,8 @@ export const providerBranchView = z.object({
   businessId: uuid,
   businessName: z.string(),
   verificationStatus: z.string(),
+  /** How customers can book here, for example to show the drop-off page only where it is used. */
+  modes: z.array(z.string()),
 });
 
 export type OtpRequestOutput = z.infer<typeof otpRequestOutput>;

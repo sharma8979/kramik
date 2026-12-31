@@ -15,7 +15,9 @@ function Form({ board, onDone }: { board: BoardView; onDone: () => void }) {
   const qc = useQueryClient();
   const [services, setServices] = useState<string[]>([]);
   const [staffId, setStaffId] = useState('');
-  const [later, setLater] = useState(false);
+  const [when, setWhen] = useState<'NOW' | 'LATER' | 'DROP_OFF'>('NOW');
+  const later = when === 'LATER';
+  const dropOff = when === 'DROP_OFF';
   const [date, setDate] = useState('');
   const [startAt, setStartAt] = useState('');
   const [label, setLabel] = useState('');
@@ -25,6 +27,7 @@ function Form({ board, onDone }: { board: BoardView; onDone: () => void }) {
     setMade(w);
     void qc.invalidateQueries({ queryKey: ['board', id] });
     void qc.invalidateQueries({ queryKey: ['calendar', id] });
+    void qc.invalidateQueries({ queryKey: ['jobs', id] });
   });
   const query = new URLSearchParams({
     serviceIds: services.join(','),
@@ -42,7 +45,7 @@ function Form({ board, onDone }: { board: BoardView; onDone: () => void }) {
     return (
       <div className="space-y-4 text-center">
         <p role="status" className="text-4xl font-medium tabular-nums">
-          {t('walkInDone', { n: made.token })}
+          {t(dropOff ? 'jobNo' : 'walkInDone', { n: made.token })}
         </p>
         <Qr value={url} label={t('walkInScan')} className="mx-auto size-52" />
         <p className="text-muted-strong">{t('walkInScan')}</p>
@@ -62,9 +65,10 @@ function Form({ board, onDone }: { board: BoardView; onDone: () => void }) {
         save.save('/provider/walk-ins', {
           branchId: id,
           serviceIds: services,
-          staffId: staffId || null,
+          staffId: dropOff ? null : staffId || null,
           label: label.trim() || null,
           startAt: later ? startAt : null,
+          dropOff,
         });
       }}
     >
@@ -91,7 +95,8 @@ function Form({ board, onDone }: { board: BoardView; onDone: () => void }) {
       </fieldset>
       <Select
         label={t('withStaff')}
-        value={staffId}
+        disabled={dropOff}
+        value={dropOff ? '' : staffId}
         onChange={(e) => {
           setStaffId(e.target.value);
           setStartAt('');
@@ -116,12 +121,17 @@ function Form({ board, onDone }: { board: BoardView; onDone: () => void }) {
         onChange={(e) => setLabel(e.target.value)}
       />
       <div role="radiogroup" aria-label={t('whenLabel')} className="grid gap-2 sm:grid-cols-2">
-        <Choice name="when" checked={!later} onChange={() => setLater(false)}>
+        <Choice name="when" checked={when === 'NOW'} onChange={() => setWhen('NOW')}>
           {t('walkInNow')}
         </Choice>
-        <Choice name="when" checked={later} onChange={() => setLater(true)}>
+        <Choice name="when" checked={later} onChange={() => setWhen('LATER')}>
           {t('walkInLater')}
         </Choice>
+        {board.branch.modes.includes('DROP_OFF') && (
+          <Choice name="when" checked={dropOff} onChange={() => setWhen('DROP_OFF')}>
+            {t('walkInDropOff')}
+          </Choice>
+        )}
       </div>
       {later &&
         services.length > 0 &&

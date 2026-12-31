@@ -8,7 +8,7 @@ import { PolicyNotes, QuoteTable } from '@/components/booking/quote';
 import { useBooking } from '@/components/booking/use-booking';
 import { useT } from '@/components/providers';
 import { Badge, buttonClass } from '@/components/ui';
-import { clockRange, dayAndTime } from '@/lib/format';
+import { clock, clockRange, dayAndTime } from '@/lib/format';
 
 export default function ConfirmationPage() {
   const { t, lang } = useT();
@@ -28,7 +28,13 @@ export default function ConfirmationPage() {
       <header>
         <CircleCheck aria-hidden className="mb-3 size-10 text-ok-ink" />
         <h1 className="text-3xl font-medium tracking-tight">
-          {t(track.mode === 'FIXED' ? 'timeBooked' : 'queueJoined')}
+          {t(
+            track.mode === 'DROP_OFF'
+              ? 'dropOffBooked'
+              : track.mode === 'FIXED'
+                ? 'timeBooked'
+                : 'queueJoined',
+          )}
         </h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg">
           {shop.businessName}
@@ -40,7 +46,7 @@ export default function ConfirmationPage() {
       </header>
       <dl className="grid grid-cols-2 gap-5 rounded-2xl border border-line p-5 sm:p-7">
         <div>
-          <dt className="text-sm text-muted-strong">{t('yourToken')}</dt>
+          <dt className="text-sm text-muted-strong">{t(b.job ? 'jobNumber' : 'yourToken')}</dt>
           <dd className="text-5xl font-medium tracking-tight tabular-nums">{track.token}</dd>
         </div>
         <div>
@@ -51,7 +57,9 @@ export default function ConfirmationPage() {
           <dt className="text-sm text-muted-strong">{t('whenLabel')}</dt>
           <dd className="font-medium tabular-nums">
             {track.scheduledStart
-              ? dayAndTime(track.scheduledStart, lang, shop.timezone, now, t)
+              ? `${dayAndTime(track.scheduledStart, lang, shop.timezone, now, t)}${
+                  b.job && b.scheduledEnd ? ` – ${clock(b.scheduledEnd, lang, shop.timezone)}` : ''
+                }`
               : eta
                 ? t('likely', { range: clockRange(eta.low, eta.high, lang, shop.timezone) })
                 : t('noEstimate')}
@@ -67,7 +75,7 @@ export default function ConfirmationPage() {
           {t('followTurn')}
         </Link>
         <p className="mt-3 text-muted-strong">
-          {t('arriveNote')} {t('keepOpen')}
+          {t(b.job ? 'jobNotYet' : 'arriveNote')} {!b.job && t('keepOpen')}
         </p>
       </div>
       <BookingLinks b={b} now={now} />

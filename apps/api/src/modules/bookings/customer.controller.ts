@@ -78,7 +78,7 @@ export class GuestController {
     @Ip() ip: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const g = await this.auth.startGuest(body.challengeId, body.code, ip);
+    const g = await this.auth.startGuest(body.challengeId, body.code, ip, body.language);
     const deployed = this.config.deployed;
     res.clearCookie(this.names.access, cookieOptions(deployed));
     res.clearCookie(this.names.refresh, cookieOptions(deployed, '/api/v1/auth'));
