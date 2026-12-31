@@ -1,0 +1,50 @@
+import { Global, Inject, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  createDb,
+  createLogger,
+  createRedis,
+  createSms,
+  type Config,
+  type Db,
+  type Logger,
+  type SmsAdapter,
+} from '@kramik/server';
+import type { Redis } from '@kramik/server';
+import { AccessService } from './access.service';
+import { CONFIG, DB, LOGGER, REDIS, SMS } from './tokens';
+
+@Global()
+@Module({})
+export class CoreModule implements OnApplicationShutdown {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(REDIS) private readonly redis: Redis,
+  ) {}
+  static forRoot(config: Config): DynamicModule {
+    return {
+      module: CoreModule,
+      providers: [
+        { provide: CONFIG, useValue: config },
+        { provide: DB, useFactory: (): Db => createDb(config.DATABASE_URL) },
+        { provide: LOGGER, useFactory: (): Logger => createLogger('api', config.LOG_LEVEL) },
+        {
+          provide: REDIS,
+          inject: [LOGGER],
+          useFactory: async (log: Logger): Promise<Redis> => {
+            const r = createRedis(config.REDIS_URL);
+            r.on('error', (e: Error) => log.warn({ err: e.message }, 'redis error'));
+            await r.connect().catch(() => undefined); // readiness reports it; ioredis keeps reconnecting
+            return r;
+          },
+        },
+        { provide: SMS, inject: [REDIS], useFactory: (r: Redis): SmsAdapter => createSms(config, r) },
+        AccessService,
+      ],
+      exports: [CONFIG, DB, REDIS, LOGGER, SMS, AccessService],
+    };
+  }
+  async onApplicationShutdown() {
+    await this.db.$disconnect();
+    this.redis.disconnect();
+  }
+}

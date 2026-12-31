@@ -1,0 +1,58 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand: #2563eb;
+  --color-brand-dark: #1d4ed8;
+  --color-brand-soft: #eff6ff;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-muted-strong: #475569;
+  --color-line: #e2e8f0;
+  --color-control: #8493a8;
+  --color-surface: #f8fafc;
+  --color-ok: #10b981;
+  --color-ok-ink: #047857;
+  --color-ok-soft: #ecfdf5;
+  --color-warn: #f59e0b;
+  --color-warn-ink: #92400e;
+  --color-warn-soft: #fffbeb;
+  --color-bad: #ef4444;
+  --color-bad-ink: #b91c1c;
+  --color-bad-soft: #fef2f2;
+  --font-sans:
+    var(--font-geist-sans), 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', system-ui, sans-serif;
+}
+@layer base {
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+/* Unlayered so it beats the leading/tracking utilities: Devanagari marks need the extra line height. */
+:lang(hi) :is(h1, h2) {
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+.hero-grid {
+  background-image:
+    linear-gradient(var(--color-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent 85%);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

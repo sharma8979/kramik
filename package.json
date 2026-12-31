@@ -1,0 +1,56 @@
+{
+  "name": "kramik",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.34.11",
+  "engines": {
+    "node": ">=22.12.0 <23"
+  },
+  "scripts": {
+    "infra:up": "docker compose up -d --wait db redis",
+    "infra:down": "docker compose stop db redis",
+    "build:packages": "tsc -b packages/shared packages/domain packages/server",
+    "build": "pnpm build:packages && pnpm --filter \"./apps/**\" --workspace-concurrency=2 build",
+    "dev": "pnpm build:packages && pnpm --parallel --filter \"./apps/**\" dev",
+    "typecheck": "pnpm build:packages && pnpm --filter \"./apps/**\" --workspace-concurrency=3 typecheck && tsc -p tests/tsconfig.json --noEmit",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/",
+    "format": "prettier --write .",
+    "format:check": "prettier --check . --cache",
+    "db:generate": "prisma generate",
+    "db:migrate": "node --env-file=.env node_modules/prisma/build/index.js migrate deploy",
+    "db:seed": "pnpm build:packages && node --env-file=.env --import tsx prisma/seed.ts",
+    "test": "pnpm test:unit && pnpm test:integration && pnpm test:e2e",
+    "test:unit": "jest --selectProjects unit",
+    "test:integration": "pnpm build:packages && jest --selectProjects integration --maxWorkers=2",
+    "health": "node infrastructure/scripts/health.mjs",
+    "test:e2e": "playwright test"
+  },
+  "prisma": {
+    "schema": "prisma/schema.prisma"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.39.0",
+    "@kramik/api": "workspace:*",
+    "@kramik/domain": "workspace:*",
+    "@kramik/server": "workspace:*",
+    "@kramik/shared": "workspace:*",
+    "@kramik/worker": "workspace:*",
+    "@playwright/test": "^1.66.1",
+    "@prisma/client": "~6.19.3",
+    "@swc/core": "^1.16.0",
+    "@swc/jest": "^0.2.39",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.0",
+    "@types/supertest": "^6.0.3",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "jest": "^30.5.2",
+    "prettier": "^3.6.0",
+    "prisma": "~6.19.3",
+    "supertest": "^7.1.0",
+    "tsx": "^4.23.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.79.0"
+  }
+}

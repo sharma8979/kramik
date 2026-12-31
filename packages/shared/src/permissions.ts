@@ -1,0 +1,90 @@
+/** Permission keys. Role -> permission mapping is seeded into `roles` and read from the database at request time. */
+export const PERMISSIONS = [
+  'business.manage',
+  'branch.settings',
+  'catalogue.manage',
+  'staff.manage',
+  'queue.view',
+  'queue.operate',
+  'queue.view_assigned',
+  'service.verify',
+  'service.start_exception',
+  'clinical.override',
+  'reports.view',
+  'payments.view',
+  'payments.record',
+  'refunds.request',
+  'platform.overview',
+  'platform.verification',
+  'platform.categories',
+  'platform.businesses',
+  'platform.support',
+  'platform.finance',
+  'platform.health',
+  'platform.audit',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const ROLE_DEFINITIONS: Record<string, { scope: 'PLATFORM' | 'BUSINESS'; permissions: Permission[] }> =
+  {
+    owner: {
+      scope: 'BUSINESS',
+      permissions: [
+        'business.manage',
+        'branch.settings',
+        'catalogue.manage',
+        'staff.manage',
+        'queue.view',
+        'queue.operate',
+        'service.verify',
+        'service.start_exception',
+        'reports.view',
+        'payments.view',
+        'payments.record',
+        'refunds.request',
+      ],
+    },
+    branch_manager: {
+      scope: 'BUSINESS',
+      permissions: [
+        'branch.settings',
+        'catalogue.manage',
+        'staff.manage',
+        'queue.view',
+        'queue.operate',
+        'service.verify',
+        'service.start_exception',
+        'reports.view',
+        'payments.record',
+      ],
+    },
+    receptionist: {
+      scope: 'BUSINESS',
+      permissions: ['queue.view', 'queue.operate', 'service.verify', 'payments.record'],
+    },
+    professional: { scope: 'BUSINESS', permissions: ['queue.view_assigned', 'service.verify'] },
+    clinical_staff: {
+      scope: 'BUSINESS',
+      permissions: [
+        'queue.view',
+        'queue.operate',
+        'service.verify',
+        'service.start_exception',
+        'clinical.override',
+      ],
+    },
+    platform_admin: {
+      scope: 'PLATFORM',
+      permissions: [
+        'platform.overview',
+        'platform.verification',
+        'platform.categories',
+        'platform.businesses',
+        'platform.health',
+        'platform.audit',
+      ],
+    },
+    verification_reviewer: { scope: 'PLATFORM', permissions: ['platform.verification'] },
+    support_agent: { scope: 'PLATFORM', permissions: ['platform.support'] },
+    finance_agent: { scope: 'PLATFORM', permissions: ['platform.finance'] },
+  };

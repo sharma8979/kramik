@@ -1,0 +1,33 @@
+{
+  "name": "@kramik/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build && node copy-standalone.mjs",
+    "start": "node .next/standalone/apps/web/server.js",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@kramik/shared": "workspace:*",
+    "next": "^16.5.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "@tanstack/react-query": "^5.109.0",
+    "zustand": "^5.1.0",
+    "react-hook-form": "^7.94.0",
+    "@hookform/resolvers": "^5.2.0",
+    "geist": "^1.10.0",
+    "lucide-react": "^1.98.0",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.7.0",
+    "radix-ui": "^1.10.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.0",
+    "tailwindcss": "^4.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0"
+  }
+}

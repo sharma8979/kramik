@@ -1,0 +1,114 @@
+'use client';
+import { Building2, Home, Shield, User, WifiOff } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useMe, useOnline } from '@/lib/hooks';
+import { LANG_COOKIE } from '@/lib/i18n';
+import { useT } from './providers';
+import { buttonClass, cn } from './ui';
+
+export function Header() {
+  const { t, lang } = useT();
+  const { data: me, isPending } = useMe();
+  const online = useOnline();
+  const path = usePathname();
+  const router = useRouter();
+  const links = [
+    { href: '/', label: t('home'), icon: Home, show: true },
+    {
+      href: '/provider',
+      label: t('business'),
+      icon: Building2,
+      show: !!me?.memberships.some((m) => m.businessId),
+    },
+    {
+      href: '/admin',
+      label: t('admin'),
+      icon: Shield,
+      show: !!me?.memberships.some((m) => m.permissions.includes('platform.audit')),
+    },
+    { href: '/account', label: t('account'), icon: User, show: !!me },
+  ].filter((l) => l.show);
+  const setLang = (v: string) => {
+    document.cookie = `${LANG_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
+    router.refresh();
+  };
+  return (
+    <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3"
+      >
+        {t('skip')}
+      </a>
+      <header className="sticky top-0 z-30 border-b border-line bg-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+          <Link href="/" className="mr-auto text-xl font-semibold tracking-tight">
+            Kramik
+          </Link>
+          <nav aria-label="Primary" className="hidden gap-1 md:flex">
+            {links.map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                aria-current={path === l.href ? 'page' : undefined}
+                className={cn(
+                  buttonClass('ghost', 'px-3.5'),
+                  path === l.href && 'bg-brand-soft text-brand-dark',
+                )}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </nav>
+          <select
+            aria-label={t('language')}
+            value={lang}
+            onChange={(e) => setLang(e.target.value)}
+            className="h-11 rounded-lg border border-control bg-white px-2 text-sm"
+          >
+            <option value="en" lang="en">
+              English
+            </option>
+            <option value="hi" lang="hi">
+              हिन्दी
+            </option>
+          </select>
+          {!isPending && !me && path !== '/auth' && (
+            <Link href="/auth" className={buttonClass('primary', 'px-4 whitespace-nowrap')}>
+              {t('signIn')}
+            </Link>
+          )}
+        </div>
+      </header>
+      {!online && (
+        <p
+          role="status"
+          className="flex items-center justify-center gap-2 bg-warn-soft px-4 py-2 text-sm text-warn-ink"
+        >
+          <WifiOff aria-hidden className="size-4 shrink-0" /> {t('offline')}
+        </p>
+      )}
+      {links.length > 1 && (
+        <nav
+          aria-label="Primary mobile"
+          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          {links.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={path === href ? 'page' : undefined}
+              className={cn(
+                'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-strong',
+                path === href && 'font-medium text-brand-dark',
+              )}
+            >
+              <Icon aria-hidden className="size-5" /> {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,29 @@
+import { defineConfig } from '@playwright/test';
+
+// Needs ports 3100/4100 free: stop `pnpm dev` first. Requires `pnpm build`.
+export default defineConfig({
+  testDir: 'tests/e2e',
+  testMatch: '*.e2e.ts',
+  workers: 2,
+  fullyParallel: true,
+  timeout: 60_000,
+  // Docker round trips stall for up to 0.6s on a busy laptop and a write makes several.
+  expect: { timeout: 10_000 },
+  forbidOnly: !!process.env.CI,
+  reporter: [['list'], ['html', { open: 'never' }]],
+  use: { baseURL: 'http://localhost:3100', channel: 'chrome', trace: 'retain-on-failure' },
+  webServer: [
+    {
+      command: 'node --import tsx tests/e2e/serve-api.ts',
+      url: 'http://127.0.0.1:4100/api/v1/health/ready',
+      timeout: 120_000,
+    },
+    {
+      command: 'node .next/standalone/apps/web/server.js',
+      cwd: 'apps/web',
+      url: 'http://localhost:3100',
+      timeout: 120_000,
+      env: { KRAMIK_DEV_INBOX: '1', PORT: '3100', HOSTNAME: '127.0.0.1' },
+    },
+  ],
+});

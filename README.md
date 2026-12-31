@@ -1,0 +1,87 @@
+# Kramik
+
+Less waiting. More living. A local-services marketplace with booking and live queues, for India.
+
+**In development.** Working today: sign-in, accounts, roles and tenant isolation, and the database foundation. Search, booking and queues are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
+
+## Requirements
+
+- Node 22.12 or later in the 22 line
+- pnpm 10: `npm i -g pnpm@10`
+- Docker Desktop (Windows) or Docker Engine with Compose (Linux), running
+
+On Windows, keep the repository outside OneDrive. Syncing `node_modules` and build output slows installs, builds and tests.
+
+## Set up
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+pnpm install
+pnpm infra:up
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+Linux:
+
+```bash
+cp .env.example .env
+pnpm install && pnpm infra:up && pnpm db:generate && pnpm db:migrate && pnpm db:seed && pnpm dev
+```
+
+| Service       | Address                        |
+| ------------- | ------------------------------ |
+| Web           | http://localhost:3100          |
+| API           | http://localhost:4100/api/v1   |
+| API reference | http://localhost:4100/api/docs |
+| PostgreSQL    | 127.0.0.1:55432                |
+| Redis         | 127.0.0.1:56379                |
+
+`pnpm health` checks a running stack. `pnpm infra:down` stops the containers and keeps their data.
+
+## Demo sign-ins
+
+Development only. No SMS is sent: the sign-in page shows the code. All seeded businesses are fictional.
+
+| Role                      | Mobile      |
+| ------------------------- | ----------- |
+| Customer                  | 90000 00001 |
+| Business owner            | 90000 00002 |
+| Receptionist              | 90000 00003 |
+| Professional              | 90000 00004 |
+| Platform admin            | 90000 00005 |
+| Owner of another business | 90000 00006 |
+
+## Checks
+
+| Command                                            | What it does                                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `pnpm lint`, `pnpm format:check`, `pnpm typecheck` | Static checks                                                                                                |
+| `pnpm test:unit`                                   | Domain rules, contracts and configuration                                                                    |
+| `pnpm test:integration`                            | Real PostgreSQL and Redis. Resets `kramik_test` only                                                         |
+| `pnpm build`, then `pnpm test:e2e`                 | Browser tests on the production build. Needs Chrome, and ports 3100 and 4100 free. Resets `kramik_test` only |
+
+Do not run the integration and browser suites together: they share the test database.
+
+## Configuration
+
+Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. No real SMS, push, map, payment or storage provider is integrated, so neither can start in those environments yet.
+
+## Whole stack in containers
+
+```bash
+docker compose --profile app up --build
+```
+
+Stop `pnpm dev` first, since both use ports 3100 and 4100. Migrations run automatically; load demo data with `pnpm db:seed`. The first build can take 10 minutes or more on a laptop with 8 GB of memory, so run nothing else heavy beside it. Pressing Ctrl+C may leave the build running inside Docker.
+
+## Documentation
+
+- [Implementation status](IMPLEMENTATION_STATUS.md): checklist, evidence and next steps
+- [Specifications](docs/specs/): the master prompt and the seven product and design documents
+- [Architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [database](docs/DATABASE.md)
+- [API and routes](docs/API.md), [booking states and queue](docs/STATE_AND_QUEUE.md), [testing](docs/TESTING.md)

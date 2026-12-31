@@ -1,0 +1,12 @@
+node_modules
+dist
+.next
+pnpm-lock.yaml
+docs/specs
+coverage
+prisma/migrations
+next-env.d.ts
+test-results
+playwright-report
+.claude
+.vscode

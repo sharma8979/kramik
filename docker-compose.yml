@@ -1,0 +1,65 @@
+name: kramik
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment: { POSTGRES_USER: kramik, POSTGRES_PASSWORD: kramik_local_only, POSTGRES_DB: kramik_dev }
+    command: ['postgres', '-c', 'shared_buffers=128MB', '-c', 'max_connections=100']
+    ports: ['127.0.0.1:55432:5432']
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/10-test-db.sh:/docker-entrypoint-initdb.d/20-test-db.sh:ro
+    healthcheck:
+      {
+        test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U kramik -d kramik_dev'],
+        interval: 3s,
+        timeout: 3s,
+        retries: 30,
+      }
+    mem_limit: 768m
+  redis:
+    image: redis:7.4-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports: ['127.0.0.1:56379:6379']
+    volumes: ['redis-data:/data']
+    healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 3s, timeout: 3s, retries: 20 }
+    mem_limit: 256m
+
+  # Full containerised stack: docker compose --profile app up --build
+  migrate:
+    profiles: [app]
+    build: { context: ., dockerfile: infrastructure/Dockerfile, target: migrate }
+    env_file: [{ path: .env }]
+    environment: &appenv
+      DATABASE_URL: postgresql://kramik:kramik_local_only@db:5432/kramik_dev
+      REDIS_URL: redis://redis:6379
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    profiles: [app]
+    build: { context: ., dockerfile: infrastructure/Dockerfile, target: api }
+    env_file: [{ path: .env }]
+    environment: *appenv
+    ports: ['127.0.0.1:4100:4100']
+    depends_on:
+      { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+  worker:
+    profiles: [app]
+    build: { context: ., dockerfile: infrastructure/Dockerfile, target: worker }
+    env_file: [{ path: .env }]
+    environment: *appenv
+    depends_on:
+      { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+  web:
+    profiles: [app]
+    build:
+      {
+        context: .,
+        dockerfile: infrastructure/Dockerfile,
+        target: web,
+        args: { API_INTERNAL_URL: 'http://api:4100' },
+      }
+    environment: { API_INTERNAL_URL: 'http://api:4100' }
+    ports: ['127.0.0.1:3100:3100']
+    depends_on: { api: { condition: service_healthy } }
+volumes:
+  db-data:
+  redis-data:

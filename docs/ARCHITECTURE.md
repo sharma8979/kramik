@@ -1,0 +1,36 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] -->|same origin| W[web: Next.js :3100]
+  W -->|/api/v1 rewrite| A[api: NestJS :4100]
+  A --> P[(PostgreSQL + PostGIS)]
+  A --> R[(Redis)]
+  P -->|outbox rows| K[worker]
+  K -->|BullMQ| R
+  K --> P
+```
+
+| Path              | Contains                                                         | May import             |
+| ----------------- | ---------------------------------------------------------------- | ---------------------- |
+| `packages/shared` | Zod contracts, error codes, roles and permissions                | nothing internal       |
+| `packages/domain` | Queue planner and booking lifecycle; pure functions, no I/O      | nothing internal       |
+| `packages/server` | Config, database, Redis, crypto, audit, outbox, idempotency, SMS | shared, domain         |
+| `apps/api`        | HTTP modules                                                     | server, shared, domain |
+| `apps/worker`     | Outbox dispatch and queue consumers                              | server, shared         |
+| `apps/web`        | User interface                                                   | shared only            |
+
+## A request
+
+1. The web server forwards `/api/v1/*` unchanged.
+2. The API assigns a trace ID, checks Origin and `X-Kramik-Client` on unsafe methods, then resolves the session from its cookie.
+3. Input is validated with the shared Zod contract.
+4. `AccessService` checks tenant membership and permission against the database.
+5. A write, its audit record and its outbox event commit in one transaction.
+6. The worker claims outbox rows with `FOR UPDATE SKIP LOCKED` and queues them. `consumed_events` makes repeated delivery harmless to the database.
+
+PostgreSQL is the source of truth. Redis holds rate limits, queues and the development SMS inbox.
+
+## Not built yet
+
+Socket.IO, real provider adapters and the PWA service worker. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
