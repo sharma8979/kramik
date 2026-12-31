@@ -12,8 +12,12 @@ let refreshing: Promise<boolean> | null = null;
 const send = (path: string, init: RequestInit) =>
   fetch(`/api/v1${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', 'x-kramik-client': 'web' },
-    signal: AbortSignal.timeout(15_000),
+    headers: {
+      'x-kramik-client': 'web',
+      // The browser must set the multipart boundary itself.
+      ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
+    },
+    signal: AbortSignal.timeout(init.body instanceof FormData ? 60_000 : 15_000),
   });
 /** One refresh per page at a time; a 409 means another tab already renewed the cookies. */
 const refresh = () =>
@@ -23,25 +27,39 @@ const refresh = () =>
       refreshing = null;
     }));
 
+async function request(path: string, init: RequestInit): Promise<Response> {
+  const res = await send(path, init);
+  if (res.status !== 401) return res;
+  const json = (await res
+    .clone()
+    .json()
+    .catch(() => null)) as ApiEnvelope<unknown> | null;
+  const expired = json && !json.success && json.error.code === 'SESSION_EXPIRED';
+  return expired && (await refresh()) ? send(path, init) : res;
+}
+async function unwrap<T>(res: Response): Promise<T> {
+  const json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+  if (json?.success) return json.data;
+  throw new ApiError(json ? res.status : 0, json?.error ?? {});
+}
+const asApiError = (e: unknown): never => {
+  throw e instanceof ApiError ? e : new ApiError(0, {});
+};
 /** Status 0 = network failure: callers must treat the outcome of a write as unknown, never as success. */
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const init: RequestInit = { method, body: body === undefined ? undefined : JSON.stringify(body) };
-  try {
-    let res = await send(path, init);
-    let json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
-    if (
-      res.status === 401 &&
-      json &&
-      !json.success &&
-      json.error.code === 'SESSION_EXPIRED' &&
-      (await refresh())
-    ) {
-      res = await send(path, init);
-      json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
-    }
-    if (json?.success) return json.data;
-    throw new ApiError(json ? res.status : 0, json?.error ?? {});
-  } catch (e) {
-    throw e instanceof ApiError ? e : new ApiError(0, {});
-  }
+export const api = <T>(path: string, method = 'GET', body?: unknown): Promise<T> =>
+  request(path, {
+    method,
+    body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+  })
+    .then((r) => unwrap<T>(r))
+    .catch(asApiError);
+
+/** Private files: fetched with the session, then saved by the browser. */
+export async function download(path: string, name: string) {
+  const res = await request(path, { method: 'GET' }).catch(asApiError);
+  if (!res.ok) await unwrap(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

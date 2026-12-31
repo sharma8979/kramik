@@ -4,3 +4,4 @@ export const DB = Symbol('db');
 export const REDIS = Symbol('redis');
 export const LOGGER = Symbol('logger');
 export const SMS = Symbol('sms');
+export const STORAGE = Symbol('storage');

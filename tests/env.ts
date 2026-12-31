@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 Object.assign(process.env, {
   APP_ENV: 'test',
   LOG_LEVEL: 'silent',
@@ -9,5 +12,6 @@ Object.assign(process.env, {
   REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:56379/1',
   SESSION_SECRET: 'dev-only-session-secret-change-me-0000000',
   OTP_SECRET: 'dev-only-otp-secret-change-me-00000000000',
+  STORAGE_DIR: path.join(tmpdir(), 'kramik-test-storage'),
   PIN_SECRET: 'dev-only-pin-secret-change-me-00000000000',
 });

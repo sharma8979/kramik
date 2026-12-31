@@ -13,7 +13,7 @@ import { api, ApiError } from '@/lib/api';
 const schema = z.object({ phone: indianMobile });
 
 export function AuthForm({ next, showDevInbox }: { next: string; showDevInbox: boolean }) {
-  const { t, err } = useT();
+  const { t, lang, err } = useT();
   const router = useRouter();
   const qc = useQueryClient();
   const [phone, setPhone] = useState('');
@@ -59,6 +59,8 @@ export function AuthForm({ next, showDevInbox }: { next: string; showDevInbox: b
     e.preventDefault();
     void run(async () => {
       await api('/auth/otp/verify', 'POST', { challengeId: challenge!.challengeId, code });
+      // The language chosen on this device wins; the account remembers it for the next one.
+      await api('/me', 'PATCH', { language: lang }).catch(() => undefined);
       await qc.invalidateQueries({ queryKey: ['me'] });
       router.replace(next);
     });

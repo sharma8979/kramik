@@ -2,7 +2,7 @@
 import { clsx, type ClassValue } from 'clsx';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { useId, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { useT } from './providers';
 
@@ -56,7 +56,7 @@ export function Field({
 }) {
   const id = useId();
   return (
-    <div>
+    <div className="min-w-0">
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
         {label} {hint && <span className="font-normal text-muted-strong">({hint})</span>}
       </label>
@@ -135,5 +135,148 @@ export function SignInPrompt({ next }: { next: string }) {
         {t('signIn')}
       </Link>
     </div>
+  );
+}
+
+const control =
+  'min-h-12 w-full rounded-lg border border-control bg-white px-3.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:bg-surface disabled:text-muted-strong';
+function Labelled({
+  id,
+  label,
+  hint,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  error?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
+        {label} {hint && <span className="font-normal text-muted-strong">({hint})</span>}
+      </label>
+      {children}
+      {error && (
+        <p id={`${id}-e`} className="mt-1.5 text-sm text-bad-ink">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+type Extra = { label: string; hint?: string; error?: string };
+export function Select({ label, hint, error, className, children, ...p }: ComponentProps<'select'> & Extra) {
+  const id = useId();
+  return (
+    <Labelled {...{ id, label, hint, error }}>
+      <select
+        id={id}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-e` : undefined}
+        className={cn(control, className)}
+        {...p}
+      >
+        {children}
+      </select>
+    </Labelled>
+  );
+}
+export function TextArea({ label, hint, error, className, ...p }: ComponentProps<'textarea'> & Extra) {
+  const id = useId();
+  return (
+    <Labelled {...{ id, label, hint, error }}>
+      <textarea
+        id={id}
+        rows={3}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-e` : undefined}
+        className={cn(control, 'py-2.5', className)}
+        {...p}
+      />
+    </Labelled>
+  );
+}
+export function Check({
+  label,
+  className,
+  ...p
+}: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode }) {
+  return (
+    <label className={cn('flex min-h-11 cursor-pointer items-center gap-3', className)}>
+      <input type="checkbox" className="size-5 shrink-0 accent-brand" {...p} />
+      <span>{label}</span>
+    </label>
+  );
+}
+export function Saved({ show }: { show: boolean }) {
+  const { t } = useT();
+  return (
+    <p role="status" className="text-sm text-ok-ink">
+      {show && t('saved')}
+    </p>
+  );
+}
+export const Section = ({
+  title,
+  note,
+  children,
+  id,
+}: {
+  title: string;
+  note?: string;
+  children: ReactNode;
+  id: string;
+}) => (
+  <section aria-labelledby={id} className="border-t border-line pt-8">
+    <h2 id={id} className="text-xl font-medium">
+      {title}
+    </h2>
+    {note && <p className="mt-1 max-w-2xl text-muted-strong">{note}</p>}
+    <div className="mt-5">{children}</div>
+  </section>
+);
+/** Section links: a column on desktop, one scrolling row on phones. */
+export function SideNav({
+  label,
+  items,
+}: {
+  label: string;
+  items: { href: string; label: string; current: boolean }[];
+}) {
+  const nav = useRef<HTMLElement>(null);
+  const current = items.find((i) => i.current)?.href;
+  // On phones the row scrolls, so bring the current section into view without moving the page.
+  useEffect(() => {
+    const link = nav.current?.querySelector('[aria-current]');
+    if (link && nav.current)
+      nav.current.scrollLeft +=
+        link.getBoundingClientRect().left - nav.current.getBoundingClientRect().left - 16;
+  }, [current]);
+  return (
+    <nav
+      ref={nav}
+      aria-label={label}
+      className="-mx-4 overflow-x-auto px-4 md:mx-0 md:w-52 md:shrink-0 md:overflow-visible md:px-0"
+    >
+      <ul className="flex gap-1 md:flex-col">
+        {items.map((i) => (
+          <li key={i.href}>
+            <Link
+              href={i.href}
+              aria-current={i.current ? 'page' : undefined}
+              className={cn(
+                'flex min-h-11 items-center rounded-lg px-3.5 whitespace-nowrap text-muted-strong hover:bg-surface hover:text-ink',
+                i.current && 'bg-brand-soft font-medium text-brand-dark',
+              )}
+            >
+              {i.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }

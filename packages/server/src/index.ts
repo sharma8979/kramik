@@ -8,3 +8,4 @@ export * from './outbox';
 export * from './idempotency';
 export * from './redis';
 export * from './sms';
+export * from './storage';

@@ -1,12 +1,15 @@
 'use client';
-import type { Me, SessionView } from '@kramik/shared';
+import type { InvitationView, ListingView, Me, SessionView } from '@kramik/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { ListingCard } from '@/components/listing';
 import { useT } from '@/components/providers';
 import { Alert, Badge, Button, Failure, Field, SignInPrompt, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { deviceName } from '@/lib/format';
 import { useMe } from '@/lib/hooks';
+import type { Key } from '@/lib/i18n';
 
 function Profile({ me }: { me: Me }) {
   const { t, err } = useT();
@@ -63,6 +66,10 @@ function Profile({ me }: { me: Me }) {
 }
 function Devices() {
   const { t, lang, err } = useT();
+  const named = (ua: string | null) => {
+    const d = deviceName(ua);
+    return d ? t('deviceOn', d) : t('unknownDevice');
+  };
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['sessions'], queryFn: () => api<SessionView[]>('/me/sessions') });
   const revoke = useMutation({
@@ -88,7 +95,7 @@ function Devices() {
           {q.data.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-3 py-4">
               <div className="mr-auto min-w-0">
-                <p className="max-w-xs truncate">{s.userAgent ?? t('unknownDevice')}</p>
+                <p className="max-w-xs truncate">{named(s.userAgent)}</p>
                 <p className="text-sm text-muted-strong">{when.format(new Date(s.createdAt))}</p>
               </div>
               {s.current ? (
@@ -98,6 +105,73 @@ function Devices() {
                   {t('revoke')}
                 </Button>
               )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+function Invitations() {
+  const { t, err } = useT();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['invitations'], queryFn: () => api<InvitationView[]>('/me/invitations') });
+  const answer = useMutation({
+    mutationFn: ({ id, yes }: { id: string; yes: boolean }) =>
+      api(`/me/invitations/${id}/${yes ? 'accept' : 'decline'}`, 'POST'),
+    onSettled: () =>
+      Promise.all(
+        ['invitations', 'me', 'provider-branches'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ),
+  });
+  if (!q.data?.length) return null;
+  return (
+    <section aria-labelledby="inv">
+      <h2 id="inv" className="mb-4 text-xl font-medium">
+        {t('invitations')}
+      </h2>
+      {answer.isError && <Alert>{err(answer.error)}</Alert>}
+      <ul className="divide-y divide-line border-y border-line">
+        {q.data.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-center gap-3 py-4">
+            <p className="mr-auto">
+              {t('invitedAs', { business: i.businessName, role: t(`role_${i.role}` as Key) })}
+            </p>
+            <Button busy={answer.isPending} onClick={() => answer.mutate({ id: i.id, yes: true })}>
+              {t('accept')}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={answer.isPending}
+              onClick={() => answer.mutate({ id: i.id, yes: false })}
+            >
+              {t('decline')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+function SavedBusinesses() {
+  const { t } = useT();
+  const q = useQuery({ queryKey: ['favourites'], queryFn: () => api<ListingView[]>('/me/favourites') });
+  return (
+    <section aria-labelledby="saved">
+      <h2 id="saved" className="mb-2 text-xl font-medium">
+        {t('savedPlaces')}
+      </h2>
+      {q.isPending ? (
+        <Skeleton rows={2} />
+      ) : q.isError ? (
+        <Failure error={q.error} retry={() => void q.refetch()} />
+      ) : !q.data.length ? (
+        <p className="text-muted-strong">{t('noSaved')}</p>
+      ) : (
+        <ul className="divide-y divide-line border-y border-line">
+          {q.data.map((i) => (
+            <li key={i.id}>
+              <ListingCard item={i} />
             </li>
           ))}
         </ul>
@@ -138,7 +212,9 @@ export default function AccountPage() {
         <SignInPrompt next="/account" />
       ) : (
         <>
+          <Invitations />
           <Profile me={me.data} />
+          <SavedBusinesses />
           <Devices />
         </>
       )}

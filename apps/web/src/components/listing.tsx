@@ -1,0 +1,129 @@
+'use client';
+import type { ListingView } from '@kramik/shared';
+import { Car, PawPrint, Scissors, Star, Stethoscope, TestTube, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { distance, hoursText, money } from '@/lib/format';
+import { useT } from './providers';
+import { Badge, cn } from './ui';
+
+const icons: Record<string, LucideIcon> = {
+  scissors: Scissors,
+  stethoscope: Stethoscope,
+  'test-tube': TestTube,
+  car: Car,
+  'paw-print': PawPrint,
+};
+export function CategoryIcon({ icon, className }: { icon: string | null; className?: string }) {
+  const Icon = icons[icon ?? ''] ?? Scissors;
+  return <Icon aria-hidden className={className} />;
+}
+/** A photo, or a calm category tile when there is none or it fails to load. */
+export function Photo({
+  id,
+  alt,
+  icon,
+  className,
+  base = '/photos',
+}: {
+  id: string | null;
+  alt: string;
+  icon: string | null;
+  className?: string;
+  base?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const box = cn('flex items-center justify-center overflow-hidden rounded-xl bg-brand-soft', className);
+  if (!id || failed)
+    return (
+      <div className={box}>
+        <CategoryIcon icon={icon} className="size-8 text-brand" />
+      </div>
+    );
+  // A plain img: the API already serves resized WebP.
+  return (
+    <div className={box}>
+      <img
+        src={`/api/v1${base}/${id}`}
+        alt={alt}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="size-full object-cover"
+      />
+    </div>
+  );
+}
+export function Rating({ rating }: { rating: ListingView['rating'] }) {
+  const { t } = useT();
+  return rating.average === null ? (
+    <span>{t('noReviews')}</span>
+  ) : (
+    <span className="inline-flex items-center gap-1">
+      <Star aria-hidden className="size-4 fill-warn text-warn" />
+      <span className="font-medium text-ink tabular-nums">{rating.average.toFixed(1)}</span> (
+      {t('reviewsCount', { n: rating.count })})
+    </span>
+  );
+}
+export function OpenState({
+  open,
+  hours,
+  availability,
+}: {
+  open: boolean;
+  hours?: ListingView['todayHours'];
+  availability: ListingView['availability'];
+}) {
+  const { t } = useT();
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Badge tone={open ? 'ok' : 'neutral'}>{t(open ? 'openNow' : 'closedNow')}</Badge>
+      {open && availability !== 'OPEN' && <Badge tone="warn">{t(`avail_${availability}`)}</Badge>}
+      {hours && <span className="tabular-nums">{hours.length ? hoursText(hours) : t('closedToday')}</span>}
+    </span>
+  );
+}
+export function ListingCard({ item }: { item: ListingView }) {
+  const { t, lang } = useT();
+  const category = (lang === 'hi' && item.category.nameHi) || item.category.name;
+  return (
+    <article className="relative flex gap-4 py-5 sm:gap-6">
+      <Photo
+        id={item.photoId}
+        alt=""
+        icon={item.category.icon}
+        className="size-20 shrink-0 sm:h-32 sm:w-44"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <h3 className="text-lg font-medium">
+            <Link
+              href={`/businesses/${item.id}`}
+              className="after:absolute after:inset-0 hover:text-brand-dark"
+            >
+              {item.name}
+            </Link>
+          </h3>
+          <p className="font-medium tabular-nums">
+            {item.priceFromMinor === null
+              ? t('priceOnRequest')
+              : t('from', { price: money(item.priceFromMinor) })}
+          </p>
+        </div>
+        <p className="text-muted-strong">
+          {category}, {item.locality}
+          {item.distanceM !== null && <span className="tabular-nums"> · {distance(item.distanceM)}</span>}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-strong">
+          <OpenState open={item.openNow} hours={item.todayHours} availability={item.availability} />
+          <Rating rating={item.rating} />
+          {item.teamCount > 0 && <span>{t('professionals', { n: item.teamCount })}</span>}
+        </div>
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-strong">
+          {item.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
+          {t('waitUnknown')}
+        </p>
+      </div>
+    </article>
+  );
+}

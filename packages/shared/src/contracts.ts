@@ -65,6 +65,8 @@ export const providerBranchView = z.object({
   locality: z.string(),
   city: z.string(),
   availability: z.string(),
+  /** False while a new branch waits for review. */
+  active: z.boolean(),
   businessId: uuid,
   businessName: z.string(),
   verificationStatus: z.string(),

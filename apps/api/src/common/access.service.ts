@@ -37,6 +37,24 @@ export class AccessService {
     return { branch, permissions };
   }
 
+  /** Business-wide actions need a membership that is not limited to one branch. */
+  async requireBusiness(userId: string, businessId: string, ...anyOf: Permission[]) {
+    const business = await this.db.business.findUnique({
+      where: { id: businessId },
+      include: { category: true },
+    });
+    const mine = business
+      ? (await this.memberships(userId)).filter(
+          (m) => m.role.scope === 'BUSINESS' && m.businessId === business.id,
+        )
+      : [];
+    if (!business || !mine.length) throw notFound('Business');
+    const permissions = new Set(mine.filter((m) => m.branchId === null).flatMap((m) => m.role.permissions));
+    if (!anyOf.some((p) => permissions.has(p)))
+      throw new AppError('FORBIDDEN', 'Your role does not allow this');
+    return { business, permissions };
+  }
+
   async requirePlatform(userId: string, permission: Permission) {
     const ok = (await this.memberships(userId)).some(
       (m) => m.role.scope === 'PLATFORM' && m.role.permissions.includes(permission),

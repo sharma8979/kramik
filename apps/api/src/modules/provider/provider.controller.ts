@@ -13,6 +13,7 @@ type Row = {
   locality: string;
   city: string;
   availability: string;
+  active: boolean;
   businessId: string;
   business: { name: string; verificationStatus: string };
 };
@@ -22,6 +23,7 @@ const view = (b: Row): ProviderBranchView => ({
   locality: b.locality,
   city: b.city,
   availability: b.availability,
+  active: b.active,
   businessId: b.businessId,
   businessName: b.business.name,
   verificationStatus: b.business.verificationStatus,
@@ -43,7 +45,7 @@ export class ProviderController {
     );
     if (!scopes.length) return [];
     const rows = await this.db.branch.findMany({
-      where: { OR: scopes, active: true },
+      where: { OR: scopes },
       include: { business: { select: { name: true, verificationStatus: true } } },
       orderBy: { createdAt: 'asc' },
     });

@@ -29,6 +29,11 @@ it('every route is authenticated unless on the public allow-list', async () => {
     '/auth/refresh',
     '/auth/logout',
     '/categories',
+    '/businesses',
+    '/businesses/{id}',
+    '/businesses/{id}/reviews',
+    '/localities',
+    '/photos/{id}',
     '/health/live',
     '/health/ready',
   ];

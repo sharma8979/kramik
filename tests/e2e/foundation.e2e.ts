@@ -1,20 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-
-const OWNER = '9000000002';
-const CUSTOMER = '9000000001';
-const ADMIN = '9000000005';
-
-async function signIn(page: Page, phone: string, next = '') {
-  await page.goto(`/auth${next && `?next=${encodeURIComponent(next)}`}`);
-  await page.getByLabel('Mobile number').fill(phone);
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await page.getByLabel('6-digit code').fill(await page.getByTestId('dev-code').innerText());
-  await page.getByRole('button', { name: 'Verify and continue' }).click();
-  await page.waitForURL((u) => u.pathname !== '/auth');
-}
-const setHindi = (page: Page) =>
-  page.context().addCookies([{ name: 'kramik_lang', value: 'hi', url: 'http://localhost:3100' }]);
+import { expect, test } from '@playwright/test';
+import { ADMIN, as, checkLayout, CUSTOMER, newPhone, OWNER, setHindi, signIn } from './helpers';
 
 test('home lists categories from the database', async ({ page }) => {
   await page.goto('/');
@@ -24,7 +9,7 @@ test('home lists categories from the database', async ({ page }) => {
 });
 
 test('sign-in, profile save that survives reload, sign-out', async ({ page }) => {
-  await signIn(page, `98${Date.now().toString().slice(-8)}`);
+  await signIn(page, newPhone());
   await expect(page).toHaveURL('/account');
   await page.getByLabel('Name').fill('Asha Test');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -53,18 +38,15 @@ test('invalid number and wrong code are explained', async ({ page }) => {
 });
 
 test('roles only reach their own pages', async ({ browser }) => {
-  const owner = await (await browser.newContext()).newPage();
-  await signIn(owner, OWNER, '/provider');
+  const owner = await as(browser, OWNER, '/provider');
   await expect(owner.locator('main').getByRole('listitem').first()).toBeVisible();
   await owner.goto('/admin');
   await expect(owner.getByText('Your role does not include this page.')).toBeVisible();
 
-  const customer = await (await browser.newContext()).newPage();
-  await signIn(customer, CUSTOMER, '/provider');
-  await expect(customer.getByText('You are not a member of any business yet.')).toBeVisible();
+  const customer = await as(browser, CUSTOMER, '/provider');
+  await expect(customer.getByText('Register your business to list its services on Kramik.')).toBeVisible();
 
-  const admin = await (await browser.newContext()).newPage();
-  await signIn(admin, ADMIN, '/admin');
+  const admin = await as(browser, ADMIN, '/admin/audit');
   await expect(admin.getByRole('row').nth(1)).toBeVisible();
 });
 
@@ -80,45 +62,27 @@ test('an unreachable API shows a retry, not a signed-out page', async ({ page })
   await expect(page.getByText('Sign in to see this page')).toHaveCount(0);
 });
 
-const WIDTHS = [1440, 1280, 768, 390, 360];
-/** Loads each page once and resizes it: overflow, accessibility and a screenshot at every width. */
-async function checkLayout(page: Page, lang: string, who: string, paths: string[]) {
-  for (const path of paths) {
-    await page.goto(path);
-    await page.waitForLoadState('networkidle');
-    for (const width of WIDTHS) {
-      await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
-      const at = `${path} ${lang} ${width}px`;
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-        `${at} overflow`,
-      ).toBeLessThanOrEqual(0);
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      expect(violations.map((v) => `${at} ${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
-      await page.screenshot({
-        path: `test-results/screens/${who}${path.replace('/', '-')}-${lang}-${width}.png`,
-        fullPage: true,
-      });
-    }
-  }
-}
 for (const lang of ['en', 'hi']) {
   test(`layout and accessibility, signed out, ${lang}`, async ({ page }) => {
     test.setTimeout(150_000);
     if (lang === 'hi') await setHindi(page);
-    await checkLayout(page, lang, 'guest', ['/', '/auth', '/account', '/missing-page']);
+    await checkLayout(page, lang, 'guest', {
+      home: '/',
+      auth: '/auth',
+      account: '/account',
+      missing: '/missing-page',
+    });
   });
   test(`layout and accessibility, signed in, ${lang}`, async ({ browser }) => {
     test.setTimeout(150_000);
     for (const [who, phone, path] of [
       ['owner', OWNER, '/provider'],
-      ['admin', ADMIN, '/admin'],
+      ['admin', ADMIN, '/admin/audit'],
       ['customer', CUSTOMER, '/account'],
     ] as const) {
-      const page = await (await browser.newContext()).newPage();
-      await signIn(page, phone, path);
+      const page = await as(browser, phone, path);
       if (lang === 'hi') await setHindi(page);
-      await checkLayout(page, lang, who, [path]);
+      await checkLayout(page, lang, who, { [path.split('/').at(-1)!]: path });
       await page.context().close();
     }
   });

@@ -10,24 +10,46 @@ import { CoreModule } from './common/core';
 import { LOGGER } from './common/tokens';
 import { csrf, EnvelopeInterceptor, ErrorFilter, requestContext } from './common/http';
 import { AdminController } from './modules/admin/admin.controller';
+import { CategoriesController } from './modules/admin/categories.controller';
+import { VerificationController } from './modules/admin/verification.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthService } from './modules/auth/auth.service';
 import { DevController } from './modules/dev/dev.controller';
 import { DirectoryController } from './modules/directory/directory.controller';
+import { DirectoryService } from './modules/directory/directory.service';
+import { FavouritesController } from './modules/directory/favourites.controller';
 import { HealthController } from './modules/health/health.controller';
+import { BusinessController } from './modules/provider/business.controller';
+import { BusinessService } from './modules/provider/business.service';
+import { InvitationsController, MembersController } from './modules/provider/members.controller';
 import { ProviderController } from './modules/provider/provider.controller';
+import { SetupController } from './modules/provider/setup.controller';
+import { SetupService } from './modules/provider/setup.service';
 import { MeController } from './modules/users/me.controller';
 
 @Module({ controllers: [AuthController], providers: [AuthService], exports: [AuthService] })
 class AuthModule {}
 @Module({ imports: [AuthModule], controllers: [MeController] })
 class UsersModule {}
-@Module({ controllers: [DirectoryController] })
+@Module({ controllers: [DirectoryController, FavouritesController], providers: [DirectoryService] })
 class DirectoryModule {}
-@Module({ controllers: [ProviderController] })
+@Module({
+  controllers: [
+    ProviderController,
+    BusinessController,
+    SetupController,
+    MembersController,
+    InvitationsController,
+  ],
+  providers: [BusinessService, SetupService],
+  exports: [BusinessService],
+})
 class ProviderModule {}
-@Module({ controllers: [AdminController] })
+@Module({
+  imports: [ProviderModule],
+  controllers: [AdminController, VerificationController, CategoriesController],
+})
 class AdminModule {}
 @Module({ controllers: [HealthController] })
 class HealthModule {}

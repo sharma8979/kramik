@@ -11,14 +11,14 @@ flowchart LR
   K --> P
 ```
 
-| Path              | Contains                                                         | May import             |
-| ----------------- | ---------------------------------------------------------------- | ---------------------- |
-| `packages/shared` | Zod contracts, error codes, roles and permissions                | nothing internal       |
-| `packages/domain` | Queue planner and booking lifecycle; pure functions, no I/O      | nothing internal       |
-| `packages/server` | Config, database, Redis, crypto, audit, outbox, idempotency, SMS | shared, domain         |
-| `apps/api`        | HTTP modules                                                     | server, shared, domain |
-| `apps/worker`     | Outbox dispatch and queue consumers                              | server, shared         |
-| `apps/web`        | User interface                                                   | shared only            |
+| Path              | Contains                                                         | May import                                                                 |
+| ----------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `packages/shared` | Zod contracts, error codes, roles and permissions                | nothing internal                                                           |
+| `packages/domain` | Queue planner and booking lifecycle; pure functions, no I/O      | nothing internal                                                           |
+| `packages/server` | Config, database, Redis, crypto, audit, outbox, idempotency, SMS | shared, domain                                                             |
+| `apps/api`        | HTTP modules                                                     | server, shared, domain                                                     |
+| `apps/worker`     | Outbox dispatch and queue consumers                              | server, shared                                                             |
+| `apps/web`        | User interface                                                   | shared only: types from the root, plain lists from `@kramik/shared/values` |
 
 ## A request
 
@@ -29,7 +29,7 @@ flowchart LR
 5. A write, its audit record and its outbox event commit in one transaction.
 6. The worker claims outbox rows with `FOR UPDATE SKIP LOCKED` and queues them. `consumed_events` makes repeated delivery harmless to the database.
 
-PostgreSQL is the source of truth. Redis holds rate limits, queues and the development SMS inbox.
+PostgreSQL is the source of truth. Uploaded files go through `StorageAdapter`; only a local-folder adapter exists. Redis holds rate limits, queues and the development SMS inbox.
 
 ## Not built yet
 

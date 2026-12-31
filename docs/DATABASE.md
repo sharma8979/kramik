@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 57 models; most have no application code yet. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql).
+PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 57 models; most have no application code yet. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql) and [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql).
 
 ```mermaid
 erDiagram
@@ -36,8 +36,11 @@ The diagram shows the main relations only. The schema file is authoritative.
 | No-show needs a call, no check-in and no start                           | Check                                |
 | Completed means it was started and has an end time                       | Check                                |
 | One active PIN per booking, one active version per service               | Partial unique index                 |
+| A business has one open verification case                                | Partial unique index                 |
 | Refunds cannot exceed the payment                                        | Trigger                              |
 | Audit, service, payment and refund events cannot be edited or deleted    | Trigger                              |
+
+Two SQL functions are the only source for their answers: `effective_policy_id(branch)` gives the rules in force, and `branch_open_at(branch, time)` says whether a branch is open, counting closures and its time zone.
 
 An expired hold still blocks its slot until its reservation is marked `EXPIRED`, because the constraint cannot depend on the current time. Code that takes capacity must expire old holds first, in the same transaction.
 

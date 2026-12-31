@@ -4,6 +4,7 @@ import {
   applyDecorators,
   createParamDecorator,
   SetMetadata,
+  UseInterceptors,
   type ArgumentsHost,
   type CallHandler,
   type ExceptionFilter,
@@ -11,7 +12,8 @@ import {
   type NestInterceptor,
   type PipeTransform,
 } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiHeader, ApiResponse } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiCookieAuth, ApiHeader, ApiResponse } from '@nestjs/swagger';
 import { AppError, type Config, type Logger } from '@kramik/server';
 import type { ApiErrorBody, ErrorCode } from '@kramik/shared';
 import type { NextFunction, Request, Response } from 'express';
@@ -63,6 +65,18 @@ const toSchema = (s: z.ZodType, io: 'input' | 'output') => {
   }) as JsonSchema;
   return rest;
 };
+export interface UploadedFileData {
+  buffer: Buffer;
+  size: number;
+}
+/** One in-memory file, 8 MB at most, in the multipart field "file". */
+export const FileUpload = () =>
+  applyDecorators(
+    UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 5 } })),
+    ApiConsumes('multipart/form-data'),
+    ApiHeader({ name: 'X-Kramik-Client', required: true, schema: { type: 'string', example: 'web' } }),
+  );
+
 /** Derives OpenAPI from the same Zod contracts that validate requests. */
 export function Contract(o: { body?: z.ZodType; response?: z.ZodType; status?: number; auth?: boolean }) {
   const d: ((MethodDecorator & ClassDecorator) | MethodDecorator)[] = [
@@ -115,7 +129,12 @@ export class ErrorFilter implements ExceptionFilter {
       const code: ErrorCode = status === 404 ? 'NOT_FOUND' : 'MALFORMED_REQUEST';
       error = {
         code,
-        message: status === 404 ? 'Resource not found' : 'The request could not be read',
+        message:
+          status === 404
+            ? 'Resource not found'
+            : status === 413
+              ? 'This file is too large. Use a file under 8 MB.'
+              : 'The request could not be read',
         traceId: req.traceId,
       };
     } else {

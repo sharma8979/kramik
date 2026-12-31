@@ -11,9 +11,9 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@kramik/shared": "workspace:*",
-    "@kramik/server": "workspace:*",
     "@kramik/domain": "workspace:*",
+    "@kramik/server": "workspace:*",
+    "@kramik/shared": "workspace:*",
     "@nestjs/common": "^11.2.0",
     "@nestjs/core": "^11.2.0",
     "@nestjs/platform-express": "^11.2.0",
@@ -23,6 +23,7 @@
     "helmet": "^8.3.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

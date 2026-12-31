@@ -1,4 +1,6 @@
-export const en = {
+import { strings, type StringKey } from './strings';
+
+const en = {
   tagline: 'Less waiting. More living.',
   heroBody: 'Book a turn at a nearby salon, follow the queue from home, and leave when it is nearly time.',
   signIn: 'Sign in',
@@ -27,7 +29,6 @@ export const en = {
   how2b: 'The estimate moves with the real queue. When it is unreliable, we say so.',
   how3: 'Start with your PIN',
   how3b: 'Share a one-time PIN when you are in the chair, so service starts only with your consent.',
-  notice: 'Kramik is in development. Search and booking are not open yet.',
   authTitle: 'Sign in with your mobile',
   authBody: 'New here? The same step creates your account.',
   mobile: 'Mobile number',
@@ -56,9 +57,7 @@ export const en = {
   offline: 'You are offline. Information may be out of date and changes cannot be saved.',
   networkError: 'We could not reach Kramik. Check your connection and try again.',
   branches: 'Your branches',
-  noBranches: 'You are not a member of any business yet.',
   verified: 'Verified',
-  notVerified: 'Not verified',
   audit: 'Audit history',
   auditEmpty: 'No events yet.',
   loadMore: 'Load more',
@@ -71,8 +70,9 @@ export const en = {
   goHome: 'Go to home',
   somethingWrong: 'Something went wrong',
 };
-export type Key = keyof typeof en;
-export const hi: Record<Key, string> = {
+type CoreKey = keyof typeof en;
+export type Key = CoreKey | StringKey;
+const hi: Record<CoreKey, string> = {
   tagline: 'इंतज़ार कम। ज़िंदगी ज़्यादा।',
   heroBody: 'पास के सैलून में अपनी बारी बुक करें, घर से कतार देखें और समय होने पर ही निकलें।',
   signIn: 'साइन इन',
@@ -101,7 +101,6 @@ export const hi: Record<Key, string> = {
   how2b: 'अनुमान असली कतार के साथ बदलता है। भरोसेमंद न हो तो हम साफ़ बताते हैं।',
   how3: 'पिन से शुरू करें',
   how3b: 'कुर्सी पर बैठने पर एक बार वाला पिन बताएँ, ताकि सेवा आपकी सहमति से ही शुरू हो।',
-  notice: 'Kramik अभी बन रहा है। खोज और बुकिंग अभी शुरू नहीं हुई है।',
   authTitle: 'मोबाइल से साइन इन करें',
   authBody: 'नए हैं? इसी से आपका खाता भी बन जाएगा।',
   mobile: 'मोबाइल नंबर',
@@ -130,9 +129,7 @@ export const hi: Record<Key, string> = {
   offline: 'आप ऑफ़लाइन हैं। जानकारी पुरानी हो सकती है और बदलाव सहेजे नहीं जा सकते।',
   networkError: 'Kramik से संपर्क नहीं हो सका। कनेक्शन जाँचकर फिर कोशिश करें।',
   branches: 'आपकी शाखाएँ',
-  noBranches: 'आप अभी किसी व्यवसाय के सदस्य नहीं हैं।',
   verified: 'सत्यापित',
-  notVerified: 'सत्यापित नहीं',
   audit: 'ऑडिट इतिहास',
   auditEmpty: 'अभी कोई घटना नहीं।',
   loadMore: 'और दिखाएँ',
@@ -147,4 +144,19 @@ export const hi: Record<Key, string> = {
 };
 export type Lang = 'en' | 'hi';
 export const LANG_COOKIE = 'kramik_lang';
-export const dictionaries: Record<Lang, Record<Key, string>> = { en, hi };
+const column = (i: 0 | 1) =>
+  Object.fromEntries(Object.entries(strings).map(([k, v]) => [k, v[i]])) as Record<StringKey, string>;
+export const dictionaries: Record<Lang, Record<Key, string>> = {
+  en: { ...en, ...column(0) },
+  hi: { ...hi, ...column(1) },
+};
+/** Hindi for errors that need no detail. Specific conflicts keep the server's wording. */
+export const hindiErrors: Partial<Record<string, string>> = {
+  VALIDATION_FAILED: 'कृपया चिह्नित जानकारी जाँचें।',
+  RATE_LIMITED: 'बहुत बार कोशिश हुई। थोड़ी देर बाद फिर कोशिश करें।',
+  FORBIDDEN: 'आपकी भूमिका में इसकी अनुमति नहीं है।',
+  NOT_FOUND: 'यह नहीं मिला।',
+  OTP_INVALID: 'कोड गलत है या उसका समय निकल गया है।',
+  UNAVAILABLE: 'अभी सेवा उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।',
+  INTERNAL: 'कुछ गड़बड़ हो गई। फिर कोशिश करें।',
+};

@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 
+export { Prisma } from '@prisma/client';
 export type Db = PrismaClient;
 export type Tx = Prisma.TransactionClient;
 export const createDb = (url: string): Db => new PrismaClient({ datasourceUrl: url, log: [] });

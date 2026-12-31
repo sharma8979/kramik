@@ -37,7 +37,8 @@ services:
     profiles: [app]
     build: { context: ., dockerfile: infrastructure/Dockerfile, target: api }
     env_file: [{ path: .env }]
-    environment: *appenv
+    environment: { <<: *appenv, STORAGE_DIR: /data/storage }
+    volumes: ['uploads:/data/storage']
     ports: ['127.0.0.1:4100:4100']
     depends_on:
       { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
@@ -63,3 +64,4 @@ services:
 volumes:
   db-data:
   redis-data:
+  uploads:

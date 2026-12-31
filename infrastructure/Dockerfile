@@ -45,6 +45,12 @@ USER node
 
 FROM server-runtime AS api
 COPY --from=server-build /app/apps/api/dist apps/api/dist
+# Uploads live on a volume that the non-root user can write to.
+ENV STORAGE_DIR=/data/storage
+USER root
+RUN mkdir -p /data/storage && chown -R node:node /data
+USER node
+VOLUME /data/storage
 EXPOSE 4100
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=6 CMD ["node", "-e", "fetch('http://127.0.0.1:4100/api/v1/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node", "apps/api/dist/main.js"]

@@ -1,7 +1,8 @@
 'use client';
-import { Building2, Home, Shield, User, WifiOff } from 'lucide-react';
+import { Building2, Home, Search, Shield, User, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
 import { useMe, useOnline } from '@/lib/hooks';
 import { LANG_COOKIE } from '@/lib/i18n';
 import { useT } from './providers';
@@ -15,6 +16,7 @@ export function Header() {
   const router = useRouter();
   const links = [
     { href: '/', label: t('home'), icon: Home, show: true },
+    { href: '/explore', label: t('explore'), icon: Search, show: true },
     {
       href: '/provider',
       label: t('business'),
@@ -25,12 +27,15 @@ export function Header() {
       href: '/admin',
       label: t('admin'),
       icon: Shield,
-      show: !!me?.memberships.some((m) => m.permissions.includes('platform.audit')),
+      show: !!me?.memberships.some((m) => m.permissions.some((p) => p.startsWith('platform.'))),
     },
     { href: '/account', label: t('account'), icon: User, show: !!me },
   ].filter((l) => l.show);
+  const isAt = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
   const setLang = (v: string) => {
     document.cookie = `${LANG_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
+    // Remember the choice for the next device. The cookie already applies here, so a failure can be ignored.
+    if (me) void api('/me', 'PATCH', { language: v }).catch(() => undefined);
     router.refresh();
   };
   return (
@@ -51,10 +56,10 @@ export function Header() {
               <Link
                 key={l.href}
                 href={l.href}
-                aria-current={path === l.href ? 'page' : undefined}
+                aria-current={isAt(l.href) ? 'page' : undefined}
                 className={cn(
                   buttonClass('ghost', 'px-3.5'),
-                  path === l.href && 'bg-brand-soft text-brand-dark',
+                  isAt(l.href) && 'bg-brand-soft text-brand-dark',
                 )}
               >
                 {l.label}
@@ -89,26 +94,24 @@ export function Header() {
           <WifiOff aria-hidden className="size-4 shrink-0" /> {t('offline')}
         </p>
       )}
-      {links.length > 1 && (
-        <nav
-          aria-label="Primary mobile"
-          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
-        >
-          {links.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={path === href ? 'page' : undefined}
-              className={cn(
-                'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-strong',
-                path === href && 'font-medium text-brand-dark',
-              )}
-            >
-              <Icon aria-hidden className="size-5" /> {label}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <nav
+        aria-label="Primary mobile"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        {links.map(({ href, label, icon: Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isAt(href) ? 'page' : undefined}
+            className={cn(
+              'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-strong',
+              isAt(href) && 'font-medium text-brand-dark',
+            )}
+          >
+            <Icon aria-hidden className="size-5" /> {label}
+          </Link>
+        ))}
+      </nav>
     </>
   );
 }

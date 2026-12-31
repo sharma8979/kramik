@@ -30,6 +30,7 @@ const schema = z.object({
   MAPS_ADAPTER: adapter,
   PAYMENT_ADAPTER: adapter,
   STORAGE_ADAPTER: adapter,
+  STORAGE_DIR: z.string().min(1).default('.storage'),
 });
 export type Config = z.infer<typeof schema> & { deployed: boolean };
 

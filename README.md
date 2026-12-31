@@ -2,7 +2,7 @@
 
 Less waiting. More living. A local-services marketplace with booking and live queues, for India.
 
-**In development.** Working today: sign-in, accounts, roles and tenant isolation, and the database foundation. Search, booking and queues are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
+**In development.** Working today: search and business pages, provider registration and set-up, admin review, sign-in and roles. Booking and live queues are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
 
 ## Requirements
 
@@ -68,6 +68,8 @@ Development only. No SMS is sent: the sign-in page shows the code. All seeded bu
 Do not run the integration and browser suites together: they share the test database.
 
 ## Configuration
+
+Uploaded documents and photos are stored in `STORAGE_DIR`, by default `.storage`, which Git ignores.
 
 Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. No real SMS, push, map, payment or storage provider is integrated, so neither can start in those environments yet.
 
