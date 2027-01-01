@@ -13,13 +13,28 @@ let db: Db;
 let url: string;
 let worker: Awaited<ReturnType<typeof startWorker>>;
 const sockets: Socket[] = [];
+const ours = new Set<string>();
+const openShop = async () => {
+  const shop = await makeShop(db);
+  ours.add(shop.branchId);
+  return shop;
+};
 beforeAll(async () => {
   api = await startApi();
   db = createDb(config.DATABASE_URL);
   await api.app.listen(0, '127.0.0.1');
   url = `http://127.0.0.1:${(api.app.getHttpServer().address() as AddressInfo).port}`;
   // No periodic sweep here: it would change shops that other test files are using at the same moment.
-  worker = await startWorker(config, (redis) => queueConsumers(config, redis), {
+  // For the same reason it reacts only to the shops of this file, and keeps receipts of its own.
+  const consumers = (redis: Parameters<typeof queueConsumers>[1]) =>
+    queueConsumers(config, redis).map((c): typeof c => ({
+      ...c,
+      name: `test-live.${c.name}`,
+      effect: async (tx, e) => {
+        if (e.aggregateType === 'inbox' || ours.has(e.branchId ?? '')) await c.effect(tx, e);
+      },
+    }));
+  worker = await startWorker(config, consumers, {
     queueName: `test-live-${randomUUID()}`,
     only: ['booking', 'branch', 'inbox'],
   });
@@ -68,7 +83,7 @@ async function connect(cookie: string, origin = 'http://localhost:3100') {
 }
 
 it('tells the customer, their family link and the shop within seconds, with nothing personal', async () => {
-  const shop = await makeShop(db);
+  const shop = await openShop();
   const [a, b, staff] = [await customer(), await customer(), await customer(shop.ownerId)];
   const mine = await book(a, holdBody(shop));
   const other = await book(b, holdBody(shop));
@@ -97,8 +112,8 @@ it('tells the customer, their family link and the shop within seconds, with noth
 });
 
 it('refuses other people’s bookings, other shops, guests of nothing and foreign sites', async () => {
-  const shop = await makeShop(db);
-  const other = await makeShop(db);
+  const shop = await openShop();
+  const other = await openShop();
   const [a, b, staff] = [await customer(), await customer(), await customer(other.ownerId)];
   const mine = await book(a, holdBody(shop));
   const code = async (cookie: string, t: object) => (await (await connect(cookie)).watch(t)).code;
@@ -113,7 +128,7 @@ it('refuses other people’s bookings, other shops, guests of nothing and foreig
 });
 
 it('stops delivery when a session ends', async () => {
-  const shop = await makeShop(db);
+  const shop = await openShop();
   const a = await customer();
   const mine = await book(a, holdBody(shop));
   const live = await connect(a.cookie);
@@ -129,7 +144,7 @@ it('stops delivery when a session ends', async () => {
 });
 
 it('offers a freed time through the worker, without anyone asking', async () => {
-  const shop = await makeShop(db);
+  const shop = await openShop();
   const [a, b] = [await customer(), await customer()];
   const early = await book(a, fixedBody(shop, slotIn(16)));
   const late = await book(b, fixedBody(shop, slotIn(120)));
@@ -151,7 +166,7 @@ it('offers a freed time through the worker, without anyone asking', async () => 
 });
 
 it('links a walk-in’s phone to live updates before they claim the booking', async () => {
-  const shop = await makeShop(db);
+  const shop = await openShop();
   const staff = await customer(shop.ownerId);
   const body = { branchId: shop.branchId, serviceIds: [shop.services.cut] };
   const w = data<WalkInView>(await staff.keyed('/provider/walk-ins', body), 201);
@@ -162,7 +177,7 @@ it('links a walk-in’s phone to live updates before they claim the booking', as
 });
 
 it('keeps the waiting-room screen and the inbox live, and tells neither who is who', async () => {
-  const shop = await makeShop(db);
+  const shop = await openShop();
   const [a, b, staff] = [await customer(), await customer(), await customer(shop.ownerId)];
   const mine = await book(a, holdBody(shop));
   const display = `/provider/branches/${shop.branchId}/display`;

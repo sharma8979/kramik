@@ -442,5 +442,7 @@ it('shows staff what happened, without phone numbers', async () => {
     ['CONFIRMED', 'CUSTOMER'],
   ]);
   expect(items[0]).toMatchObject({ token, customer: 'Asha K.' });
-  expect(JSON.stringify(items)).not.toMatch(/\+91|\d{10}/);
+  // Without the random ids, which can hold ten digits in a row.
+  const text = JSON.stringify(items, (key, value: unknown) => (key === 'id' ? undefined : value));
+  expect(text).not.toMatch(/\+91|\d{10}/);
 });
