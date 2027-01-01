@@ -25,6 +25,12 @@ async function call(method, path, body, expected = 200) {
     const [pair] = c.split(';');
     jar.set(pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1));
   }
+  // Kramik makes people wait between two codes for the same number.
+  const wait = Number(r.headers.get('retry-after'));
+  if (r.status === 429 && wait > 0 && wait <= 60) {
+    await new Promise((done) => setTimeout(done, wait * 1000));
+    return call(method, path, body, expected);
+  }
   if (r.status !== expected)
     throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 300)}`);
   return r.headers.get('content-type')?.includes('json')
@@ -33,7 +39,14 @@ async function call(method, path, body, expected = 200) {
 }
 const step = async (name, fn) => {
   const started = performance.now();
-  await fn();
+  try {
+    await fn();
+  } catch (e) {
+    // GitHub shows this line on the page of the run.
+    if (process.env.GITHUB_ACTIONS)
+      console.log(`::error::${name}: ${e.message.slice(0, 400).replaceAll('\n', ' ')}`);
+    throw e;
+  }
   console.log(`ok   ${name} (${Math.round(performance.now() - started)} ms)`);
 };
 
