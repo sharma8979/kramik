@@ -45,7 +45,7 @@ export default function ReceiptPage() {
     <article className="mx-auto max-w-2xl space-y-8 px-4 py-8 sm:px-6 md:py-12 print:py-0">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-3xl font-medium tracking-tight">{t('receipt')}</h1>
+          <h1 className="title">{t('receipt')}</h1>
           <p className="mt-2 text-lg font-medium">
             {s.businessName} {s.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
           </p>
@@ -66,7 +66,7 @@ export default function ReceiptPage() {
         )}
       </dl>
       <section aria-label={t('services')}>
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {s.items.map((i) => (
             <li key={i.name} className="flex justify-between gap-6 py-3">
               <span>{(lang === 'hi' && i.nameHi) || i.name}</span>
@@ -93,7 +93,7 @@ export default function ReceiptPage() {
         </dl>
       </section>
       <section aria-labelledby="paid" className="space-y-3 border-t border-line pt-6">
-        <h2 id="paid" className="text-xl font-medium">
+        <h2 id="paid" className="heading">
           {t('payment')}
         </h2>
         <MoneyTotals m={r.money} />

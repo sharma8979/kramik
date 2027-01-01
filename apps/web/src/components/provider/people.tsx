@@ -29,7 +29,7 @@ export function People({ b }: { b: BranchSetupView }) {
   return (
     <div className="space-y-6">
       <p className="max-w-2xl text-muted-strong">{t('peopleNote')}</p>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="rows">
         {b.members.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-3 py-4">
             <div className="mr-auto">

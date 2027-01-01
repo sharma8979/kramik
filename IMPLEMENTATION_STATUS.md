@@ -6,6 +6,18 @@ Updated 1 January 2027. Read this first when resuming.
 
 **Kramik is not ready for real customers.** No SMS, payment or map company is connected, the legal texts are drafts, and nothing has run on a server.
 
+## In progress, not finished
+
+Pushed on 1 January 2027 before the checks were complete, to keep the work safe. Nothing in this table counts as done.
+
+| Work                                                  | State                                                                                                                                                                                                                    |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Design after Prototype V2, all pages                  | Built, and a few pages compared by eye. The layout and accessibility check has not passed: three tests ran and failed, at least two of them because they ran out of time on a slow computer. The other 21 did not finish |
+| Account recovery: move to a new number, recovery code | Written. Its integration tests pass. No browser test yet                                                                                                                                                                 |
+| Pausing one person from the daily queue page          | Written. Two new tests were wrong, have been corrected and not run again                                                                                                                                                 |
+| Opening past midnight, migration 0011                 | Written. One test found that a report about a future day fails; corrected and not run again. The notes in `docs/` do not describe it yet                                                                                 |
+| Whole test suites                                     | Not run on these changes                                                                                                                                                                                                 |
+
 ## Milestones
 
 - [x] M0 Foundation
@@ -106,7 +118,7 @@ The browser tests found one real fault, now fixed: two search filters changed in
 | Numbers for monitoring, alert rules, running guide | Done                          | `integration/operations`, [OPERATIONS.md](docs/OPERATIONS.md). No monitoring system is connected       |
 | Load, race and recovery test                       | Done                          | `pnpm test:load`, [PERFORMANCE.md](docs/PERFORMANCE.md)                                                |
 | BullMQ 6, no known vulnerabilities                 | Done                          | `pnpm audit --prod`; 20 jobs queued by version 5 were each handled once by version 6                   |
-| Comparison with Prototype V2                       | Not possible                  | The prototype could not be opened                                                                      |
+| Comparison with Prototype V2                       | In progress                   | See "In progress" above                                                                                |
 
 **Tests before this commit**, on the development laptop:
 
@@ -139,7 +151,7 @@ Pictures of the main pages are in [SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 ## Known gaps
 
-- Kramik Prototype V2 could not be opened: its link needs a Google sign-in. The interface follows the written visual specification and has not been compared with the prototype. Screenshots in `docs/specs/` would fix this.
+- The interface is being rebuilt after Kramik Prototype V2. An earlier version of this document said that the prototype could not be opened; that was wrong.
 - The home page and listings have no photography. Photos must be licensed or owned; until then a category icon is shown.
 - There is no map provider. The map draws shops and area names at their real positions without streets, and areas are the ones where a business is listed.
 - The virus scan was tested with a stand-in and with a pretend ClamAV server, never with a real one.
@@ -149,7 +161,7 @@ Pictures of the main pages are in [SCREENSHOTS.md](docs/SCREENSHOTS.md).
 - Search cannot be filtered by person, only searched by name.
 - On a busy laptop the speed goals are missed: see [PERFORMANCE.md](docs/PERFORMANCE.md). Nothing was measured on a server.
 - Installing and working offline were tested in Chrome on a computer, not on Android or iPhone.
-- The queue day ends at midnight. Bookings still open are then cancelled without a fee, so shops open past midnight are not supported properly.
+- Opening past midnight is written but not fully tested. A second opening period that starts after midnight is not possible.
 - Online payment has never met a real payment company. The simulator plays its part: orders, signed messages, refunds and payouts after two days. Contracts, settlement times and dispute handling must be checked with the chosen company.
 - A late cancellation fee is kept only from money that was already paid online. Otherwise it is recorded and not collected.
 - A receipt is not a tax invoice. GST numbers, rates and invoice rules are not built.
@@ -165,21 +177,20 @@ Pictures of the main pages are in [SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 ## Next steps
 
-Everything that can be built without outside accounts is built. What is left needs a decision or a contract:
+Two kinds of work are left. The first can be done without anyone else: finish what is in progress, then the parts marked "Missing" in the table below. An earlier version of this document said that everything of this kind was built; that was wrong. The second kind needs a decision or a contract:
 
 1. An SMS provider. Nobody can sign in without one, so staging and production do not start until it is connected.
 2. The company for online payment, or the decision to begin without it.
 3. Review of the terms, the privacy page and how long records are kept, by a lawyer.
 4. Approval of the cost and shape in [DEPLOYMENT.md](docs/DEPLOYMENT.md), then a staging environment.
-5. Screenshots of Kramik Prototype V2, to compare the interface with it.
-6. Tests with real phones, a screen reader, and a native speaker for the Hindi texts.
-7. The [release checklist](docs/RELEASE.md), then the [pilot](docs/PILOT.md).
+5. Tests with real phones, a screen reader, and a native speaker for the Hindi texts.
+6. The [release checklist](docs/RELEASE.md), then the [pilot](docs/PILOT.md).
 
 ## Requirement to test matrix
 
 | ID     | Requirement                           | Milestone | Status      | Notes                                                                                                                                                                                                                                                                                                                                   | Tests                                                                                  |
 | ------ | ------------------------------------- | --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| CUS-01 | Mobile OTP sign-in, profile, sessions | M0        | Partial     | Works: OTP, name/email, language, sign-out, device revocation, limits. Missing: account recovery                                                                                                                                                                                                                                        | integration/auth, e2e                                                                  |
+| CUS-01 | Mobile OTP sign-in, profile, sessions | M0        | Partial     | Works: OTP, name/email, language, sign-out, device revocation, limits. Account recovery is in progress                                                                                                                                                                                                                                  | integration/auth, e2e                                                                  |
 | CUS-02 | Guest booking and tracking link       | M2        | Partial     | Book with a phone code and no account; prove the number again to see it on another device; add it to an account later; share link. Messages follow the guest. The code is simulated until an SMS provider is chosen                                                                                                                     | integration/booking, integration/notifications, e2e/booking                            |
 | CUS-03 | Optional location, manual locality    | M1        | Partial     | Device location on request, an area by name or PIN code, a point on a simple map; recent areas can be removed. Kept on the device, not in the account. Areas come from listed businesses only. Missing: street address search                                                                                                           | integration/directory, e2e/marketplace, e2e/phone                                      |
 | CUS-04 | Search and category pages             | M1        | Partial     | Search by business, service, speciality and area; category pages. List and map. The map shows shops and area names without streets                                                                                                                                                                                                      | integration/directory, e2e/marketplace, e2e/phone                                      |
@@ -203,7 +214,7 @@ Everything that can be built without outside accounts is built. What is left nee
 | PRO-01 | Business onboarding                   | M1        | Partial     | Register, draft, branches, hours, photos, documents, submit, re-verify. Position by device, numbers or a tap on the simple map                                                                                                                                                                                                          | integration/onboarding, e2e/marketplace                                                |
 | PRO-02 | Verification review                   | M1        | Partial     | Queue, documents, duplicate hints, approve, reject, ask for changes. Documents are scanned before they are stored (ClamAV; a stand-in in development). Missing: credential expiry                                                                                                                                                       | integration/onboarding, e2e/marketplace                                                |
 | PRO-03 | Service catalogue versions            | M1        | Partial     | Fixed, range and quote prices; versions. Missing: bundles, extras, taxes, discounts                                                                                                                                                                                                                                                     | integration/onboarding, e2e/marketplace                                                |
-| PRO-04 | Hours, shifts, pauses                 | M1        | Partial     | Weekly hours, shifts up to 8 weeks ahead, closures, time off, pausing new bookings. Shifts do not extend themselves. Missing: pausing one person or service                                                                                                                                                                             | integration/onboarding, integration/queue, e2e/marketplace, e2e/booking                |
+| PRO-04 | Hours, shifts, pauses                 | M1        | Partial     | Weekly hours, shifts up to 8 weeks ahead, closures, time off, pausing new bookings. Shifts do not extend themselves. One person or service can be paused in the set-up pages; doing it from the daily queue page is in progress                                                                                                         | integration/onboarding, integration/queue, e2e/marketplace, e2e/booking                |
 | PRO-05 | Staff accounts and roles              | M1        | Partial     | Invite, accept, decline, remove; roles by branch. No SMS is sent for an invitation (M3)                                                                                                                                                                                                                                                 | integration/access, integration/onboarding, e2e/marketplace                            |
 | PRO-06 | Today dashboard                       | M2        | Partial     | Today’s customers, waiting, called, being served and next to call, by person; recent activity; people who could not be reached. Money is on the payments page                                                                                                                                                                           | integration/queue, integration/service, e2e/booking, e2e/service                       |
 | PRO-07 | Walk-ins                              | M2        | Partial     | Add a walk-in with or without a phone number; one-time link and QR code to follow the booking                                                                                                                                                                                                                                           | integration/queue, e2e/booking                                                         |

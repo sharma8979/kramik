@@ -282,7 +282,7 @@ export async function remindBranch(tx: Tx, branchId: string, c: { QUEUE_STALE_AF
       FROM notifications m WHERE m.booking_id = b.id AND m.channel = 'IN_APP'
         AND m.event_type IN ('BOOKING_CONFIRMED','REMINDER','DELAYED')) n
     WHERE b.branch_id = ${branchId}::uuid AND b.mode <> 'DROP_OFF' AND b.status IN ('SCHEDULED','WAITING','CALLED')
-      AND q.queue_date = (clock_timestamp() AT TIME ZONE br.timezone)::date AND n.told IS NOT NULL`;
+      AND q.queue_date = business_day(clock_timestamp(), br.timezone, br.day_ends_min) AND n.told IS NOT NULL`;
   for (const r of rows) {
     const now = r.now.getTime();
     if (r.status === 'CALLED') {

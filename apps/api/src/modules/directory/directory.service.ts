@@ -185,7 +185,7 @@ export class DirectoryService {
         br.id branch_id, br.locality, br.city, br.availability::text availability, br.timezone,
         ST_Y(br.location::geometry) lat, ST_X(br.location::geometry) lng, shown.distance_m,
         branch_open_at(br.id, now()) open_now,
-        br.opening_rules -> to_char(now() AT TIME ZONE br.timezone, 'dy') today,
+        br.opening_rules -> to_char(business_day(now(), br.timezone, br.day_ends_min)::timestamp, 'dy') today,
         ${price} price_from, branch_modes(br.id) modes, ${wait} wait, ${first} earliest, now() now,
         (SELECT count(*)::int FROM staff st WHERE st.branch_id = br.id AND st.status = 'ACTIVE') team_count,
         rev.rating, rev.n review_count,

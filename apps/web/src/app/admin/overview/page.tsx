@@ -44,13 +44,13 @@ export default function OverviewPage() {
         every={60_000}
       >
         {(o, fresh) => (
-          <div aria-busy={!fresh} className={cn('space-y-10 transition-opacity', !fresh && 'opacity-60')}>
+          <div aria-busy={!fresh} className={cn('space-y-6 transition-opacity', !fresh && 'opacity-60')}>
             <section aria-labelledby="attention" className="space-y-3">
-              <h2 id="attention" className="text-xl font-medium">
+              <h2 id="attention" className="heading">
                 {t('attention')}
               </h2>
               {o.alerts.length ? (
-                <ul className="divide-y divide-line border-y border-line">
+                <ul className="rows">
                   {o.alerts.map((a) => (
                     <li key={a.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                       <AlertTriangle aria-hidden className="size-5 shrink-0 text-warn-ink" />

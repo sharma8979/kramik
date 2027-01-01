@@ -28,9 +28,7 @@ function Register() {
   });
   return (
     <>
-      <h1 className="text-3xl font-medium tracking-tight">
-        {t(businessId ? 'addBranch' : 'registerBusiness')}
-      </h1>
+      <h1 className="title">{t(businessId ? 'addBranch' : 'registerBusiness')}</h1>
       <p className="mt-2 mb-8 text-muted-strong">{t('draftNote')}</p>
       {cats.isError ? (
         <Failure error={cats.error} retry={() => void cats.refetch()} />

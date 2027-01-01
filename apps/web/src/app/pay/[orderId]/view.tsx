@@ -53,7 +53,7 @@ export function Pay({ id }: { id: string }) {
         ) : (
           <RotateCcw aria-hidden className="size-10 text-warn-ink" />
         )}
-        <h1 className="text-3xl font-medium tracking-tight">
+        <h1 className="title">
           {t(o.status === 'PAID' ? 'payDone' : o.status === 'RETURNED' ? 'payReturned' : 'payEnded')}
         </h1>
         <p className="text-muted-strong">
@@ -79,9 +79,7 @@ export function Pay({ id }: { id: string }) {
         <p className="text-muted-strong">
           {o.shop}, {o.locality}
         </p>
-        <h1 className="mt-1 text-3xl font-medium tracking-tight">
-          {t('payTitle', { amount: money(o.amountMinor) })}
-        </h1>
+        <h1 className="mt-1 title">{t('payTitle', { amount: money(o.amountMinor) })}</h1>
         {o.amountMinor < o.totalMinor && (
           <p className="mt-1 text-muted-strong">
             {t('payRest', { rest: money(o.totalMinor - o.amountMinor) })}
@@ -89,7 +87,7 @@ export function Pay({ id }: { id: string }) {
         )}
       </header>
       {left !== null && !o.bookingId && (
-        <p className="rounded-lg bg-brand-soft px-4 py-3 text-brand-dark tabular-nums">
+        <p className="rounded-xl bg-brand-soft px-4 py-3 text-brand-dark tabular-nums">
           {t('payHeld', { time: countdown(left) })}
         </p>
       )}

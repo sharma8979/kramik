@@ -45,7 +45,7 @@ export class JobsController {
   ): Promise<JobBoard> {
     const { branch, permissions } = await this.access.requireBranch(userId, id, 'queue.view');
     const [s] = await this.db.$queryRaw<{ now: Date; today: string; modes: string[]; isDemo: boolean }[]>`
-      SELECT clock_timestamp() now, (clock_timestamp() AT TIME ZONE br.timezone)::date::text today, branch_modes(br.id) modes,
+      SELECT clock_timestamp() now, business_day(clock_timestamp(), br.timezone, br.day_ends_min)::text today, branch_modes(br.id) modes,
         b.is_demo "isDemo"
       FROM branches br JOIN businesses b ON b.id = br.business_id WHERE br.id = ${id}::uuid`;
     const rows = await this.db.booking.findMany({

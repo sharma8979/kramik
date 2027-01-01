@@ -1,5 +1,5 @@
 import { Inject, Injectable, StreamableFile } from '@nestjs/common';
-import { csv, notFound, refundOf, type Db, type Gateway, type Owner, type Prisma } from '@kramik/server';
+import { csv, notFound, Prisma, refundOf, type Db, type Gateway, type Owner } from '@kramik/server';
 import type { PaymentRow, PayOrderView, RefundRow, ShopPayments } from '@kramik/shared';
 import { z } from 'zod';
 import type { Party } from '../../common/http';
@@ -82,14 +82,17 @@ export class MoneyService {
     };
   }
 
-  /** The chosen days as instants, by the clock of `timezone`. Without a choice: the last 30 days. */
-  async span(q: Range, timezone: string) {
+  /**
+   * The chosen days as instants, by the clock of `timezone`. Without a choice: the last 30 days. `endsMin` is for a shop
+   * that closes after midnight: what it takes then belongs to the day before.
+   */
+  async span(q: Range, timezone: string, endsMin = 0) {
+    const today = Prisma.sql`business_day(now(), ${timezone}, ${endsMin}::int)`;
     const [r] = await this.db.$queryRaw<[{ from: string; to: string; start: Date; end: Date }]>`
       SELECT to_char(a, 'YYYY-MM-DD') "from", to_char(z, 'YYYY-MM-DD') "to",
-        a::timestamp AT TIME ZONE ${timezone} "start", (z + 1)::timestamp AT TIME ZONE ${timezone} "end"
-      FROM (SELECT COALESCE(${q.from ?? null}::date, COALESCE(${q.to ?? null}::date, (now() AT TIME ZONE ${timezone})::date) - 29) a,
-        COALESCE(${q.to ?? null}::date, LEAST((now() AT TIME ZONE ${timezone})::date, ${q.from ?? null}::date + 92),
-          (now() AT TIME ZONE ${timezone})::date) z) d`;
+        day_start(a, ${timezone}, ${endsMin}::int) "start", day_start(z + 1, ${timezone}, ${endsMin}::int) "end"
+      FROM (SELECT COALESCE(${q.from ?? null}::date, COALESCE(${q.to ?? null}::date, ${today}) - 29) a,
+        COALESCE(${q.to ?? null}::date, LEAST(${today}, ${q.from ?? null}::date + 92), ${today}) z) d`;
     return r;
   }
   readonly payment = (p: P): PaymentRow => ({
@@ -145,10 +148,10 @@ export class MoneyService {
   }
 
   async shop(
-    branch: { id: string; name: string; timezone: string; business: { name: string } },
+    branch: { id: string; name: string; timezone: string; dayEndsMin: number; business: { name: string } },
     q: Range,
   ): Promise<ShopPayments> {
-    const span = await this.span(q, branch.timezone);
+    const span = await this.span(q, branch.timezone, branch.dayEndsMin);
     const where = { order: { booking: { branchId: branch.id } } } satisfies Prisma.PaymentWhereInput;
     const [[payments, refunds], totals, unpaid] = await Promise.all([
       this.rows(where, span),
@@ -187,8 +190,8 @@ export class MoneyService {
     };
   }
   /** Payments and refunds, one line each. No customer details. */
-  async csv(o: { branchId?: string }, q: Range, timezone: string) {
-    const span = await this.span(q, timezone);
+  async csv(o: { branchId?: string }, q: Range, timezone: string, endsMin = 0) {
+    const span = await this.span(q, timezone, endsMin);
     const [payments, refunds] = await this.rows(
       o.branchId ? { order: { booking: { branchId: o.branchId } } } : {},
       span,

@@ -1,18 +1,22 @@
-import { Body, Controller, Delete, Get, Inject, Param, Patch } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Ip, Param, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { audit, notFound, withTx, type Db } from '@kramik/server';
 import {
   meOutput,
+  otpVerifyInput,
+  recoveryCode,
+  recoveryView,
   sessionView,
   updateMeInput,
   type Me,
+  type RecoveryView,
   type SessionView,
   type UpdateMeInput,
 } from '@kramik/shared';
 import { z } from 'zod';
 import { AccessService } from '../../common/access.service';
 import { DB } from '../../common/tokens';
-import { Contract, CurrentUser, IdParam, Zod, type Principal } from '../../common/http';
+import { Contract, CurrentUser, IdParam, TraceId, Zod, type Principal } from '../../common/http';
 import { AuthService } from '../auth/auth.service';
 
 @ApiTags('me')
@@ -61,6 +65,31 @@ export class MeController {
       });
     });
     return this.me(p);
+  }
+
+  /** Moves the account to a number proved with a code. Every other device is signed out. */
+  @Post('phone')
+  @HttpCode(200)
+  @Contract({ body: otpVerifyInput, response: meOutput })
+  async phone(
+    @CurrentUser() p: Principal,
+    @Body(new Zod(otpVerifyInput)) body: z.output<typeof otpVerifyInput>,
+    @Ip() ip: string,
+    @TraceId() traceId: string,
+  ): Promise<Me> {
+    await this.auth.changeNumber(p, { ...body, ip, traceId });
+    return this.me(p);
+  }
+  @Get('recovery-code')
+  @Contract({ response: recoveryView })
+  recovery(@CurrentUser() p: Principal): Promise<RecoveryView> {
+    return this.auth.recovery(p);
+  }
+  @Post('recovery-code')
+  @HttpCode(200)
+  @Contract({ response: recoveryCode })
+  makeCode(@CurrentUser() p: Principal, @TraceId() traceId: string) {
+    return this.auth.makeRecoveryCode(p, traceId);
   }
 
   @Get('sessions')

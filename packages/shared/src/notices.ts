@@ -125,6 +125,16 @@ const TEXT = {
     ],
     hi: ['आपके अनुरोध पर फ़ैसला', 'अनुरोध {reference}: फ़ैसला पढ़ें। आप दोबारा देखने को कह सकते हैं।'],
   },
+  NUMBER_CHANGED: {
+    en: [
+      'Your account has a new number',
+      'Kramik now belongs to another mobile number of yours. Not you? Write to support at once.',
+    ],
+    hi: [
+      'आपके खाते का नंबर बदल गया',
+      'आपका Kramik खाता अब आपके दूसरे मोबाइल नंबर से जुड़ा है। आपने नहीं किया? तुरंत सहायता को लिखें।',
+    ],
+  },
   JOB_COLLECTED: {
     en: ['Collected', '{shop}: job {token} was handed over at {time}. Not you? Tell the shop now.'],
     hi: ['सौंप दिया गया', '{shop}: जॉब {token} {time} पर सौंपा गया। आप नहीं थे? अभी दुकान को बताएँ।'],
@@ -157,6 +167,7 @@ const REACH = {
   JOB_QUOTE: 'urgent',
   JOB_DELAYED: 'normal',
   JOB_READY: 'urgent',
+  NUMBER_CHANGED: 'normal',
   JOB_COLLECTED: 'urgent',
   PAYMENT_RECEIVED: 'app',
   PAYMENT_RETURNED: 'urgent',

@@ -199,8 +199,9 @@ export class SetupService {
         fieldErrors: { lat: ['Required'] },
       });
     await this.change(a, branchId, async (tx) => {
-      const [now] = await tx.$queryRaw<{ status: string; lat: number; lng: number }[]>`
-        SELECT b.verification_status::text status, ST_Y(br.location::geometry) lat, ST_X(br.location::geometry) lng
+      const [now] = await tx.$queryRaw<{ status: string; lat: number; lng: number; dayEndsMin: number }[]>`
+        SELECT b.verification_status::text status, ST_Y(br.location::geometry) lat, ST_X(br.location::geometry) lng,
+          br.day_ends_min "dayEndsMin"
         FROM branches br JOIN businesses b ON b.id = br.business_id WHERE br.id = ${branchId}::uuid FOR UPDATE`;
       const current = { ...branch, ...now! };
       const moved = REVIEWED.filter((k) => input[k] !== undefined && input[k] !== current[k]);
@@ -213,7 +214,10 @@ export class SetupService {
           'The name and address were reviewed. Start re-verification to change them.',
         );
       await tx.branch.update({ where: { id: branchId }, data: columns });
-      if (input.openingRules) await this.refuseOutsideHours(tx, branchId);
+      if (input.openingRules) {
+        await this.refuseOutsideHours(tx, branchId);
+        await this.refuseOtherDay(tx, branchId, now!.dayEndsMin);
+      }
       if (lat !== undefined)
         await tx.$executeRaw`UPDATE branches SET location = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography WHERE id = ${branchId}::uuid`;
       await this.log(tx, a, branch, 'branch.updated', ['branch', branchId], { fields: Object.keys(input) });
@@ -397,12 +401,28 @@ export class SetupService {
       JOIN bookings b ON b.id = r.booking_id JOIN branches br ON br.id = b.branch_id
       WHERE br.id = ${branchId}::uuid AND b.status = 'SCHEDULED' AND r.status = 'CONFIRMED' AND r.end_at > now()
         AND NOT EXISTS (
-          SELECT 1 FROM branch_windows(br.id, (r.start_at AT TIME ZONE br.timezone)::date, (r.start_at AT TIME ZONE br.timezone)::date) w
+          SELECT 1 FROM business_day(r.start_at, br.timezone, br.day_ends_min) AS day, branch_windows(br.id, day, day) w
           WHERE w.start_at <= r.start_at AND w.end_at >= r.end_at)`;
     if (bad!.n)
       throw new AppError(
         'CONFLICT',
         `${bad!.n} accepted booking(s) would fall outside these hours. Move them first.`,
+      );
+  }
+  /**
+   * New hours can also change when the working day ends. A booking open at night would then count for another day and
+   * vanish from its queue, so such a change waits until nobody is affected.
+   */
+  private async refuseOtherDay(tx: Tx, branchId: string, endedMin: number) {
+    const [moved] = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int n FROM bookings b JOIN branches br ON br.id = b.branch_id
+      CROSS JOIN LATERAL (SELECT GREATEST(b.scheduled_start, now()) at) t
+      WHERE br.id = ${branchId}::uuid AND b.mode <> 'DROP_OFF' AND b.status IN ('SCHEDULED','WAITING','CALLED','IN_SERVICE')
+        AND business_day(t.at, br.timezone, br.day_ends_min) <> business_day(t.at, br.timezone, ${endedMin}::int)`;
+    if (moved!.n)
+      throw new AppError(
+        'CONFLICT',
+        `${moved!.n} open booking(s) at night would move to another day. Finish or move them first.`,
       );
   }
   private async refuseIfBooked(tx: Tx, branchId: string, resourceId: string | null, from: Date, to: Date) {
@@ -421,7 +441,10 @@ export class SetupService {
       );
   }
 
-  /** Replaces one resource's shifts for whole weeks, in the branch's time zone. Accepted bookings must stay covered. */
+  /**
+   * Replaces one resource's shifts for whole weeks, in the branch's time zone. Accepted bookings must stay covered. A
+   * shift past midnight belongs to the day it starts on, so the check goes on into the last night.
+   */
   async applySchedule(
     a: Actor,
     input: { resourceId: string; from: string; weeks: number; hours: WeeklyHours },
@@ -435,14 +458,14 @@ export class SetupService {
     // getUTCDay: Sunday is 0, DAYS starts on Monday.
     const rows = Array.from({ length: total }, (_, i) => i).flatMap((i) =>
       (input.hours[DAYS[(new Date(first + i * 86_400_000).getUTCDay() + 6) % 7]!] ?? []).map(
-        ([from, to]) => [`${day(i)} ${from}`, `${day(i)} ${to}`] as const,
+        ([from, to]) => [day(i), from, to] as const,
       ),
     );
     const tz = branch.timezone;
     await this.change(a, branch.id, async (tx) => {
       const [range] = await tx.$queryRaw<{ from: Date; to: Date; past: boolean }[]>`
         SELECT ${day(0)}::timestamp AT TIME ZONE ${tz} "from", ${day(total)}::timestamp AT TIME ZONE ${tz} "to",
-          ${day(0)}::date < (now() AT TIME ZONE ${tz})::date past`;
+          ${day(0)}::date < business_day(now(), ${tz}, ${branch.dayEndsMin}::int) past`;
       if (range!.past)
         throw new AppError('VALIDATION_FAILED', 'Choose today or a later date', {
           fieldErrors: { from: ['Choose today or a later date'] },
@@ -453,12 +476,13 @@ export class SetupService {
       if (rows.length)
         await tx.$executeRaw`
           INSERT INTO shifts (id, resource_id, start_at, end_at, updated_at)
-          SELECT gen_random_uuid(), ${resource.id}::uuid, s::timestamp AT TIME ZONE ${tz}, e::timestamp AT TIME ZONE ${tz}, now()
-          FROM unnest(${rows.map((r) => r[0])}::text[], ${rows.map((r) => r[1])}::text[]) t(s, e)`;
+          SELECT gen_random_uuid(), ${resource.id}::uuid, (d::date + s::interval) AT TIME ZONE ${tz},
+            (d::date + e::interval) AT TIME ZONE ${tz}, now()
+          FROM unnest(${rows.map((r) => r[0])}::text[], ${rows.map((r) => r[1])}::text[], ${rows.map((r) => r[2])}::text[]) t(d, s, e)`;
       const [bad] = await tx.$queryRaw<{ n: number }[]>`
         SELECT count(*)::int n FROM resource_reservations r
         WHERE r.resource_id = ${resource.id}::uuid AND r.status IN ('HELD','CONFIRMED','EXECUTING')
-          AND r.end_at > now() AND r.start_at < ${range!.to} AND r.end_at > ${range!.from}
+          AND r.end_at > now() AND r.start_at < ${range!.to}::timestamptz + interval '6 hours' AND r.end_at > ${range!.from}
           AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.resource_id = r.resource_id AND s.start_at <= r.start_at AND s.end_at >= r.end_at)`;
       if (bad!.n)
         throw new AppError(

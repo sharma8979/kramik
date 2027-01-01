@@ -223,6 +223,7 @@ export class QueueService {
       branchId,
       timezone: first.branch.timezone,
       today: first.branch.today,
+      dayEndsMin: first.branch.dayEndsMin,
       from: first.branch.date,
       days,
       resources: first.resources

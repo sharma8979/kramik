@@ -76,11 +76,9 @@ export function Reports({ branchId }: { branchId: string }) {
       ]
     : [];
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <div className="space-y-4">
-        <h2 className="flex flex-wrap items-center gap-3 text-2xl font-medium tracking-tight">
-          {t('reports')} {r.branch.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
-        </h2>
+        {r.branch.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
         <RangePicker value={range} onChange={setRange}>
           <div className="w-48">
             <Select label={t('service')} value={serviceId} onChange={(e) => setService(e.target.value)}>
@@ -121,7 +119,7 @@ export function Reports({ branchId }: { branchId: string }) {
       </div>
       <div
         aria-busy={q.isPlaceholderData}
-        className={cn('space-y-10 transition-opacity', q.isPlaceholderData && 'opacity-50')}
+        className={cn('space-y-6 transition-opacity', q.isPlaceholderData && 'opacity-50')}
       >
         <Tiles
           items={[
@@ -153,7 +151,7 @@ export function Reports({ branchId }: { branchId: string }) {
                     : undefined,
               }))}
             />
-            <div className="grid gap-10 md:grid-cols-2">
+            <div className="grid gap-6 md:grid-cols-2">
               <Columns
                 title={t('repHours')}
                 unit={visits}

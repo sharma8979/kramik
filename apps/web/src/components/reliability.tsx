@@ -14,7 +14,7 @@ export function Reliability({ r, id }: { r: ReliabilityView; id: string }) {
           {known.map((k) => (
             <div key={k} className="flex flex-col">
               <dt className="order-2">{t(`rel_say_${k}`)}</dt>
-              <dd className="text-3xl font-medium tracking-tight">{r[k].value}%</dd>
+              <dd className="figures text-3xl">{r[k].value}%</dd>
               <dd className="order-3 text-sm text-muted-strong tabular-nums">
                 {t('basedOn', { n: r[k].n })}
               </dd>

@@ -1,11 +1,11 @@
 import { Body, Controller, HttpCode, Inject, Ip, Post, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Config } from '@kramik/server';
-import { otpRequestInput, otpRequestOutput, otpVerifyInput } from '@kramik/shared';
+import { otpRequestInput, otpRequestOutput, otpVerifyInput, recoverInput } from '@kramik/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import type { z } from 'zod';
 import { CONFIG } from '../../common/tokens';
-import { Contract, Public, Zod } from '../../common/http';
+import { Contract, Public, TraceId, Zod } from '../../common/http';
 import { AuthService, type Tokens } from './auth.service';
 
 export const cookieNames = (deployed: boolean) =>
@@ -48,6 +48,20 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     this.set(res, await this.auth.verifyOtp(body.challengeId, body.code, ip, req.header('user-agent')));
+  }
+
+  /** For someone who no longer has the number of their account. */
+  @Post('recover')
+  @HttpCode(200)
+  @Contract({ body: recoverInput, auth: false })
+  async recover(
+    @Body(new Zod(recoverInput)) body: z.output<typeof recoverInput>,
+    @Ip() ip: string,
+    @TraceId() traceId: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    this.set(res, await this.auth.recover({ ...body, ip, traceId, userAgent: req.header('user-agent') }));
   }
 
   @Post('refresh')

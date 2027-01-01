@@ -5,13 +5,10 @@ import { api } from '@/lib/api';
 import { useSave } from '@/lib/hooks';
 import { FormError, text } from '../provider/common';
 import { useT } from '../providers';
-import { Button, Failure, Skeleton, TextArea } from '../ui';
+import { Button, Failure, PageHead, Skeleton, TextArea } from '../ui';
 
 export const PageTitle = ({ children, note }: { children: ReactNode; note?: string }) => (
-  <header className="mb-6 space-y-2">
-    <h1 className="text-3xl font-medium tracking-tight">{children}</h1>
-    {note && <p className="max-w-2xl text-muted-strong">{note}</p>}
-  </header>
+  <PageHead title={children} note={note} />
 );
 /** Loads something and shows it, a placeholder or what went wrong. */
 export function Load<D>({

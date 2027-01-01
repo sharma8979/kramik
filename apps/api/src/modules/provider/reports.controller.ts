@@ -17,10 +17,10 @@ export class ReportsController {
   ) {}
   private async open(userId: string, id: string, q: ReportQuery) {
     const { branch, permissions } = await this.access.requireBranch(userId, id, 'reports.view');
-    const { from, to } = await this.money.span(q, branch.timezone);
+    const { from, to } = await this.money.span(q, branch.timezone, branch.dayEndsMin);
     return {
       branch,
-      span: { branchId: id, timezone: branch.timezone, from, to },
+      span: { branchId: id, timezone: branch.timezone, dayEndsMin: branch.dayEndsMin, from, to },
       seesMoney: permissions.has('payments.view'),
     };
   }

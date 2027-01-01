@@ -1,21 +1,20 @@
 'use client';
 import type { BookingStatusKey, TrackView } from '@kramik/shared';
-import { Radio } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { clock, clockRange, countdown, dayAndTime, dayKey, minutesUntil } from '@/lib/format';
 import { useServerNow } from '@/lib/hooks';
 import { useT } from '../providers';
-import { Badge } from '../ui';
+import { Badge, cn, LiveDot, type Tone } from '../ui';
 
-const TONE = {
-  SCHEDULED: 'brand',
-  WAITING: 'brand',
-  CALLED: 'ok',
+const TONE: Record<BookingStatusKey, Tone> = {
+  SCHEDULED: 'indigo',
+  WAITING: 'warn',
+  CALLED: 'brand',
   IN_SERVICE: 'ok',
   COMPLETED: 'neutral',
-  CANCELLED: 'neutral',
-  NO_SHOW: 'warn',
-} as const;
+  CANCELLED: 'bad',
+  NO_SHOW: 'bad',
+};
 export const StatusOf = ({ status }: { status: BookingStatusKey }) => {
   const { t } = useT();
   return <Badge tone={TONE[status]}>{t(`st_${status}`)}</Badge>;
@@ -26,9 +25,70 @@ export const isActive = (s: BookingStatusKey) =>
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div>
     <dt className="text-sm text-muted-strong">{label}</dt>
-    <dd className="text-xl font-medium tabular-nums">{children}</dd>
+    <dd className="figures text-lg font-medium">{children}</dd>
   </div>
 );
+/** One of the large values on navy. */
+export const NightFact = ({
+  label,
+  big,
+  children,
+}: {
+  label: string;
+  big?: boolean;
+  children: ReactNode;
+}) => (
+  <div className="min-w-0">
+    <dt className="eyebrow text-night-text">{label}</dt>
+    <dd className={cn('figures mt-1.5 leading-tight', big ? 'text-4xl sm:text-5xl' : 'text-2xl sm:text-3xl')}>
+      {children}
+    </dd>
+  </div>
+);
+
+/** Minutes before the expected start from which a turn counts as near. */
+const NEAR_MIN = 15;
+/** How far the visit has come. On a phone only the name of the last step reached is shown, and the bars. */
+function Progress({ track, today, minutes }: { track: TrackView; today: boolean; minutes: number | null }) {
+  const { t } = useT();
+  const { status: s } = track;
+  const called = !!track.calledAt && (s === 'CALLED' || s === 'IN_SERVICE' || s === 'COMPLETED');
+  const begun = s === 'IN_SERVICE' || s === 'COMPLETED';
+  const steps = [
+    ['booked', true],
+    ['waiting', begun || called || track.arrived || (today && (s === 'WAITING' || s === 'SCHEDULED'))],
+    ['near', begun || called || (today && minutes !== null && minutes <= NEAR_MIN)],
+    ['called', begun || called],
+    ['arrived', begun || track.arrived],
+    ['service', begun],
+    ['done', s === 'COMPLETED'],
+  ] as const;
+  const last = steps.findLastIndex(([, done]) => done);
+  return (
+    <div className="border-t border-line p-5 sm:px-7">
+      <p className="text-sm font-medium">{t('progress')}</p>
+      <ol className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
+        {steps.map(([key, done], i) => (
+          <li
+            key={key}
+            aria-current={i === last ? 'step' : undefined}
+            className={cn('text-center text-xs text-muted-strong', done && 'font-medium text-ink')}
+          >
+            <span
+              aria-hidden
+              className={cn('mb-2 block h-1.5 rounded-full', done ? 'bg-brand' : 'bg-line')}
+            />
+            <span className="max-sm:sr-only">{t(`step_${key}`)}</span>
+          </li>
+        ))}
+      </ol>
+      <p aria-hidden className="text-sm text-muted-strong sm:hidden">
+        {t('stepOf', { n: last + 1, all: steps.length })}:{' '}
+        <span className="font-medium text-ink">{t(`step_${steps[last]![0]}`)}</span>
+      </p>
+    </div>
+  );
+}
 
 /** The live turn. Shows a window instead of an exact time, and says so when the shop's data is old. */
 export function TrackPanel({
@@ -62,7 +122,11 @@ export function TrackPanel({
   const later =
     s === 'SCHEDULED' &&
     !!track.scheduledStart &&
+    // An estimate means the queue of that day is running: 1 am tonight is part of this evening.
+    !eta &&
     dayKey(track.scheduledStart, timezone) !== dayKey(now, timezone);
+  const from = eta ? Math.max(0, minutesUntil(eta.low, now)) : 0;
+  const to = eta ? Math.max(from + 1, minutesUntil(eta.high, now)) : 0;
   const headline =
     s === 'CALLED' && !track.arrived
       ? t(shared ? 'theirTurn' : 'yourTurn')
@@ -82,17 +146,39 @@ export function TrackPanel({
   return (
     <section
       aria-label={t(shared ? 'tokenLabel' : 'yourToken')}
-      className={`rounded-2xl border p-5 sm:p-7 ${s === 'CALLED' && !track.arrived ? 'border-brand bg-brand-soft' : 'border-line'}`}
+      className={cn(
+        'overflow-hidden rounded-2xl border',
+        s === 'CALLED' && !track.arrived ? 'border-brand bg-brand-soft' : 'border-line bg-white',
+      )}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted-strong">{t(shared ? 'tokenLabel' : 'yourToken')}</p>
-          <p className="text-5xl font-medium tracking-tight tabular-nums">{track.token}</p>
-        </div>
-        <StatusOf status={s} />
-      </div>
-      <div role="status" className="mt-6 space-y-1">
-        <p className="text-2xl font-medium tracking-tight sm:text-3xl">{headline}</p>
+      <dl className="night grid grid-cols-2 items-start gap-x-4 gap-y-5 p-5 sm:flex sm:flex-wrap sm:justify-between sm:gap-x-10 sm:p-7">
+        <NightFact big label={t(shared ? 'tokenLabel' : 'yourToken')}>
+          {track.token}
+        </NightFact>
+        {waiting && track.serving.length > 0 && (
+          <NightFact label={t('nowServingShort')}>{track.serving.join(', ')}</NightFact>
+        )}
+        {waiting && eta && <NightFact label={t('ahead')}>{eta.ahead}</NightFact>}
+        {waiting && eta && (
+          <NightFact label={t('estWait')}>
+            {to <= 5 ? t('fewMinutes') : t('waitMinutes', { a: from, b: to })}
+          </NightFact>
+        )}
+        {s === 'SCHEDULED' && !eta && (
+          <NightFact label={t('whenLabel')}>{at(track.scheduledStart!)}</NightFact>
+        )}
+        {s === 'CALLED' && track.calledAt && (
+          <NightFact label={t('calledLabel')}>{at(track.calledAt)}</NightFact>
+        )}
+        {s === 'IN_SERVICE' && track.startedAt && (
+          <NightFact label={t('startedLabel')}>{at(track.startedAt)}</NightFact>
+        )}
+        {s === 'COMPLETED' && track.completedAt && (
+          <NightFact label={t('finishedLabel')}>{at(track.completedAt)}</NightFact>
+        )}
+      </dl>
+      <div role="status" className="space-y-1 p-5 sm:px-7">
+        <p className="font-display text-2xl tracking-tight sm:text-3xl">{headline}</p>
         {s === 'CALLED' && !track.arrived && track.graceDeadline && (
           <p className="text-lg">
             {left > 0 ? t('arriveBy', { time: at(track.graceDeadline) }) : t('graceOver')}
@@ -121,13 +207,12 @@ export function TrackPanel({
       </div>
       {/* Ticks every second, so it stays outside the part that screen readers announce. */}
       {s === 'CALLED' && !track.arrived && left > 0 && (
-        <p className="mt-2 text-lg font-medium text-brand-dark tabular-nums">
+        <p className="-mt-2 px-5 pb-5 text-lg font-medium text-brand-dark tabular-nums sm:px-7">
           {t('timeLeft', { time: countdown(left) })}
         </p>
       )}
       {waiting && eta && (
-        <dl className="mt-6 grid grid-cols-2 gap-5 border-t border-line pt-5 sm:grid-cols-3">
-          <Fact label={t('ahead')}>{eta.ahead}</Fact>
+        <dl className="grid grid-cols-2 gap-5 px-5 pb-5 sm:px-7">
           <Fact label={t('expectedStart')}>{clockRange(eta.low, eta.high, lang, timezone)}</Fact>
           {durationMin && (
             <Fact label={t('expectedEnd')}>
@@ -136,8 +221,11 @@ export function TrackPanel({
           )}
         </dl>
       )}
+      {(active || s === 'COMPLETED') && (
+        <Progress track={track} today={!later} minutes={eta ? minutes : null} />
+      )}
       {active && (
-        <div className="mt-6 space-y-2 border-t border-line pt-4 text-sm text-muted-strong">
+        <div className="space-y-2 border-t border-line p-5 text-sm text-muted-strong sm:px-7">
           {track.availability !== 'OPEN' && (
             <p>
               <Badge tone="warn">{t(`avail_${track.availability}`)}</Badge>
@@ -158,9 +246,9 @@ export function TrackPanel({
                 {eta && <p>{t('estimateNote')}</p>}
               </>
             ))}
-          <p className="flex items-center gap-1.5">
-            <Radio aria-hidden className={`size-4 shrink-0 ${live ? 'text-ok-ink' : 'text-warn-ink'}`} />
-            {t(live ? 'liveOn' : 'liveOff')}
+          <p className="flex items-center gap-2">
+            <LiveDot on={live} />
+            <span>{t(live ? 'liveOn' : 'liveOff')}</span>
           </p>
         </div>
       )}

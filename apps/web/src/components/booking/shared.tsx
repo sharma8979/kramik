@@ -9,7 +9,7 @@ import { pollEvery, useLive } from '@/lib/live';
 import { PhoneCode } from '../phone-code';
 import { useT } from '../providers';
 import { Alert, Badge, Button, Failure, Skeleton } from '../ui';
-import { isActive, TrackPanel } from './track';
+import { isActive, StatusOf, TrackPanel } from './track';
 
 /** Lets a walk-in customer take over the booking that reception made for them. The link works once. */
 function Claim({ token, showDevInbox }: { token: string; showDevInbox: boolean }) {
@@ -21,10 +21,10 @@ function Claim({ token, showDevInbox }: { token: string; showDevInbox: boolean }
   const claim = () => save.save(`/shared/${token}/claim`);
   if (!party.ready) return null;
   return (
-    <section className="space-y-4 rounded-2xl border border-line p-5 sm:p-7">
+    <section className="space-y-4 rounded-2xl border border-line bg-white p-5 sm:p-7">
       {party.known ? (
         <>
-          <h2 className="text-xl font-medium">{t('claimTitle')}</h2>
+          <h2 className="heading">{t('claimTitle')}</h2>
           <Button busy={save.busy || save.saved} onClick={claim}>
             {t('claimDo')}
           </Button>
@@ -64,7 +64,7 @@ export function SharedTurn({ showDevInbox }: { showDevInbox: boolean }) {
   if (status === 404 || status === 410)
     return (
       <>
-        <h1 className="text-3xl font-medium tracking-tight">{t('linkEnded')}</h1>
+        <h1 className="title">{t('linkEnded')}</h1>
         <p className="mt-2 text-muted-strong">{t('linkEndedBody')}</p>
       </>
     );
@@ -73,9 +73,10 @@ export function SharedTurn({ showDevInbox }: { showDevInbox: boolean }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-medium tracking-tight">{t('sharedTitle', { name: s.businessName })}</h1>
+        <h1 className="title">{t('sharedTitle', { name: s.businessName })}</h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-strong">
           {s.locality}
+          <StatusOf status={s.track.status} />
           {s.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
         </p>
       </div>

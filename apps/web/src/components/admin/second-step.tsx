@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { useSave } from '@/lib/hooks';
 import { useT } from '../providers';
 import { Qr } from '../qr';
-import { Alert, Button, Failure, Field, Skeleton } from '../ui';
+import { Alert, Button, card, cn, Failure, Field, Section, Skeleton } from '../ui';
 
 const KEY = ['second-step'];
 const useSecondStep = (enabled = true) =>
@@ -83,18 +83,25 @@ function SetUp() {
   );
 }
 /** Stands before every page for people who run Kramik, once an authenticator app is set up or required. */
-export function SecondStepGate({ children }: { children: ReactNode }) {
+export function SecondStepGate({ children, className }: { children: ReactNode; className?: string }) {
   const { t } = useT();
   const q = useSecondStep();
   const s = q.data;
-  if (!s) return q.isError ? <Failure error={q.error} retry={() => void q.refetch()} /> : <Skeleton />;
+  if (!s)
+    return (
+      <div className={className}>
+        {q.isError ? <Failure error={q.error} retry={() => void q.refetch()} /> : <Skeleton />}
+      </div>
+    );
   if (!s.staff || s.passed || (!s.on && !s.required)) return children;
   return (
-    <div className="max-w-xl space-y-6">
-      <h1 className="text-3xl font-medium tracking-tight">{t('stepTitle')}</h1>
-      <p className="text-muted-strong">{t(s.on ? 'stepAsk' : 'stepWhy')}</p>
-      {s.on ? <CodeForm submit={t('stepContinue')} /> : <SetUp />}
-      {s.on && <p className="text-sm text-muted-strong">{t('stepLost')}</p>}
+    <div className={className}>
+      <div className={cn(card, 'mx-auto max-w-xl space-y-6 p-5 sm:p-8')}>
+        <h1 className="title">{t('stepTitle')}</h1>
+        <p className="text-muted-strong">{t(s.on ? 'stepAsk' : 'stepWhy')}</p>
+        {s.on ? <CodeForm submit={t('stepContinue')} /> : <SetUp />}
+        {s.on && <p className="text-sm text-muted-strong">{t('stepLost')}</p>}
+      </div>
     </div>
   );
 }
@@ -104,10 +111,7 @@ export function SecondStepCard() {
   const q = useSecondStep();
   if (!q.data?.staff) return null;
   return (
-    <section aria-labelledby="second-step">
-      <h2 id="second-step" className="mb-2 text-xl font-medium">
-        {t('stepTitle')}
-      </h2>
+    <Section id="second-step" title={t('stepTitle')}>
       {q.data.on ? (
         <p className="flex items-center gap-2">
           <ShieldCheck aria-hidden className="size-5 text-ok-ink" /> {t('stepOn')}
@@ -118,6 +122,6 @@ export function SecondStepCard() {
           <SetUp />
         </div>
       )}
-    </section>
+    </Section>
   );
 }

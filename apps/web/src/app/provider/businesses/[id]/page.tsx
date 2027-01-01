@@ -13,6 +13,8 @@ import {
   Badge,
   Button,
   buttonClass,
+  card,
+  cn,
   Failure,
   Field,
   Saved,
@@ -49,22 +51,22 @@ function Steps({ b }: Props) {
   };
   const pending = b.status === 'VERIFIED' && b.branches.every((x) => x.active);
   if (b.status === 'SUSPENDED')
-    return <p className="rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">{t('suspendedNote')}</p>;
+    return <p className="rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">{t('suspendedNote')}</p>;
   if (b.underReview)
-    return <p className="rounded-lg bg-brand-soft px-4 py-3 text-brand-dark">{t('underReviewNote')}</p>;
+    return <p className="rounded-xl bg-brand-soft px-4 py-3 text-brand-dark">{t('underReviewNote')}</p>;
   if (pending) return null;
   return (
-    <section aria-labelledby="steps">
+    <section aria-labelledby="steps" className={cn(card, 'in-card p-5 sm:p-6')}>
       {b.reviewReason && (
-        <div className="mb-6 rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">
+        <div className="mb-6 rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">
           <p className="font-medium">{t('reviewerSaid')}</p>
           <p>{b.reviewReason}</p>
         </div>
       )}
-      <h2 id="steps" className="text-xl font-medium">
+      <h2 id="steps" className="heading">
         {t('stepsTitle')}
       </h2>
-      <ul className="mt-3 divide-y divide-line border-y border-line">
+      <ul className="mt-3 rows">
         {b.checklist.map((c) => (
           <li key={c.key}>
             <Link
@@ -166,7 +168,7 @@ function Documents({ b }: Props) {
   const open = !b.underReview && b.status !== 'SUSPENDED';
   return (
     <div className="space-y-5">
-      <ul className="divide-y divide-line border-y border-line empty:hidden">
+      <ul className="rows">
         {b.evidence.map((e) => (
           <li key={e.id} className="flex flex-wrap items-center gap-3 py-3">
             <p className="mr-auto">
@@ -284,9 +286,9 @@ function Business() {
   const b = q.data;
   if (!b) return <Skeleton rows={5} />;
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-3xl font-medium tracking-tight">{b.name}</h1>
+        <h1 className="title">{b.name}</h1>
         <StatusBadge status={b.status} />
         {b.status === 'VERIFIED' && (
           <Link className={buttonClass('ghost', 'px-2 text-brand-dark')} href={`/businesses/${b.id}`}>
@@ -296,7 +298,7 @@ function Business() {
       </header>
       <Steps b={b} />
       <Section id="branches" title={t('branches')}>
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {b.branches.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center gap-3 py-4">
               <h3 className="mr-auto font-medium">
@@ -343,7 +345,7 @@ function Business() {
 export default function BusinessSetupPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 md:py-14">
+    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 md:py-14">
       <Gate next={`/provider/businesses/${id}`}>
         <Business />
       </Gate>

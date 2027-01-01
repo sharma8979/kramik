@@ -46,16 +46,14 @@ function Lanes({
 }) {
   const { t, lang } = useT();
   const tz = c.timezone;
-  /** The part of a period inside one day. A period may start the day before or end the day after. */
+  /** Minutes since the day began. Past midnight they count on, as far as the shop's working day lasts. */
+  const since = (iso: string, day: string) =>
+    (Date.parse(dayKey(iso, tz)) - Date.parse(day)) / 60_000 + minuteOf(iso, tz);
+  /** The part of a period inside one working day. A period may start before it or end after it. */
   const within = (x: { startAt: string; endAt: string }, day: string) => {
-    const from = dayKey(x.startAt, tz);
-    const to = dayKey(Date.parse(x.endAt) - 1, tz);
-    if (from > day || to < day) return null;
-    const end = minuteOf(x.endAt, tz);
-    return {
-      top: from < day ? 0 : minuteOf(x.startAt, tz),
-      bottom: to > day || end === 0 ? 1440 : end,
-    };
+    const top = Math.max(since(x.startAt, day), c.dayEndsMin);
+    const bottom = Math.min(since(x.endAt, day), 1440 + c.dayEndsMin);
+    return top < bottom ? { top, bottom } : null;
   };
   const working = (l: Lane) =>
     c.working.flatMap((w) => (w.resourceId === l.resourceId ? (within(w, l.day) ?? []) : []));
@@ -68,8 +66,8 @@ function Lanes({
   const first = all.length ? Math.floor(Math.min(...all.map((w) => w.top)) / 60) : 9;
   const last = all.length ? Math.ceil(Math.max(...all.map((w) => w.bottom)) / 60) : 18;
   const y = (m: number) => ((m - first * 60) / 60) * HOUR;
-  const today = dayKey(now, tz);
-  const nowAt = y(minuteOf(new Date(now).toISOString(), tz));
+  const today = dayKey(now - c.dayEndsMin * 60_000, tz);
+  const nowAt = y(since(new Date(now).toISOString(), today));
   const showsNow = nowAt >= 0 && nowAt <= (last - first) * HOUR && lanes.some((l) => l.day === today);
   // Opens at the current time, then leaves the position to the reader.
   const box = useRef<HTMLDivElement>(null);
@@ -228,7 +226,7 @@ export function Calendar({ branchId }: { branchId: string }) {
           >
             <ChevronLeft aria-hidden className="size-5" />
           </Button>
-          <h2 className="text-xl font-medium" aria-live="polite">
+          <h2 className="heading" aria-live="polite">
             {week
               ? `${dayText(c.from, lang)} – ${dayText(addDays(c.from, c.days - 1), lang)}`
               : c.from === c.today
@@ -275,7 +273,7 @@ export function Calendar({ branchId }: { branchId: string }) {
       {lanes.length ? (
         <Lanes c={c} lanes={lanes} branchId={branchId} now={now} />
       ) : (
-        <p className="border-y border-line py-6 text-lg">{t('noTeam')}</p>
+        <p className="rounded-2xl border border-line bg-white px-5 py-6 text-lg">{t('noTeam')}</p>
       )}
     </div>
   );

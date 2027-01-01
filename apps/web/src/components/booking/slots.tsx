@@ -1,19 +1,21 @@
 'use client';
 import { useId } from 'react';
-import { addDays, clock, clockRange, dayText } from '@/lib/format';
+import { addDays, clock, clockRange, dayKey, dayText } from '@/lib/format';
 import { useT } from '../providers';
 import { Button, Choice, Skeleton } from '../ui';
 
 const ALL_DAY_MS = 23 * 3_600_000;
 
+/** From and to, in hours since the day began. A shop open past midnight also has times after hour 24. */
 const PERIODS = [
   ['morning', 0, 12],
   ['afternoon', 12, 17],
   ['evening', 17, 24],
+  ['afterMidnight', 24, 48],
 ] as const;
 /** The input covers the chip, invisible, so the whole chip is the control. */
 const chip =
-  'min-h-11 justify-center rounded-lg px-2 py-2 text-center tabular-nums [&>input]:absolute [&>input]:inset-0 [&>input]:size-full [&>input]:cursor-pointer [&>input]:opacity-0';
+  'min-h-11 justify-center rounded-xl px-2 py-2 text-center tabular-nums has-checked:border-ink has-checked:bg-ink has-checked:text-white [&>input]:absolute [&>input]:inset-0 [&>input]:size-full [&>input]:cursor-pointer [&>input]:opacity-0';
 
 /** Days on which something can be brought in, with the opening hours of each. */
 export function DayPicker({
@@ -31,10 +33,10 @@ export function DayPicker({
 }) {
   const { t, lang } = useT();
   const id = useId();
-  if (!days.length) return <p className="rounded-xl border border-line p-5">{t('noTimes')}</p>;
+  if (!days.length) return <p className="rounded-xl bg-surface p-5">{t('noTimes')}</p>;
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-3 text-xl font-medium">{t('dropOffDay')}</legend>
+      <legend className="heading mb-3">{t('dropOffDay')}</legend>
       <div className="grid gap-3 sm:grid-cols-2">
         {days.map((d) => (
           <Choice
@@ -99,7 +101,7 @@ export function SlotPicker({
       new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: timezone }).format(
         new Date(iso),
       ),
-    );
+    ) + (dayKey(iso, timezone) > date ? 24 : 0);
   return (
     <div className="space-y-6">
       <fieldset className="min-w-0">
@@ -123,7 +125,7 @@ export function SlotPicker({
       {loading ? (
         <Skeleton rows={2} />
       ) : closed || !slots.length ? (
-        <div className="rounded-xl border border-line p-5">
+        <div className="rounded-xl bg-surface p-5">
           <p>{closed ?? t('noTimes')}</p>
           {date < lastDate && (
             <Button variant="secondary" className="mt-4" onClick={() => onDate(addDays(date, 1))}>
@@ -137,13 +139,17 @@ export function SlotPicker({
           return (
             list.length > 0 && (
               <fieldset key={key} className="min-w-0">
-                <legend className="mb-2 text-sm font-medium">{t(key)}</legend>
+                <legend className="mb-2 text-sm font-medium">
+                  {t(key)}
+                  {/* The night of one day is the morning of the next, so the date has to be said. */}
+                  {key === 'afterMidnight' && ` · ${dayText(addDays(date, 1), lang)}`}
+                </legend>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {list.map((s) => (
                     <Choice
                       key={s.startAt}
                       name={`${id}-t`}
-                      className={chip}
+                      className={`${chip} figures`}
                       checked={s.startAt === value}
                       onChange={() => onPick(s.startAt)}
                     >

@@ -37,7 +37,7 @@ function Case({ branchId }: { branchId: string }) {
         <ArrowLeft aria-hidden className="size-4" /> {t('complaints')}
       </Link>
       <header className="space-y-2">
-        <h2 className="text-2xl font-medium tracking-tight">{t(`caseAbout_${c.category}`)}</h2>
+        <h2 className="title">{t(`caseAbout_${c.category}`)}</h2>
         <p className="flex flex-wrap items-center gap-3 text-muted-strong">
           {[c.reference, c.bookingReference].filter(Boolean).join(' · ')}
           <CaseStatus status={c.status} side="staff" />

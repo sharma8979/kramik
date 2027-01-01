@@ -120,7 +120,8 @@ export function Inbox() {
   if (!q.data)
     return q.isError ? <Failure error={q.error} retry={() => void q.refetch()} /> : <Skeleton rows={4} />;
   const items = q.data.pages.flatMap((p) => p.items);
-  if (!items.length) return <p className="border-y border-line py-8 text-lg">{t('noMessages')}</p>;
+  if (!items.length)
+    return <p className="rounded-2xl border border-line bg-white px-5 py-6 text-lg">{t('noMessages')}</p>;
   return (
     <div>
       {q.data.pages[0]!.unread > 0 && (
@@ -134,7 +135,7 @@ export function Inbox() {
         </Button>
       )}
       {all.error && <Alert>{err(all.error)}</Alert>}
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="rows">
         {items.map((m) => (
           <li key={m.id}>
             <Message

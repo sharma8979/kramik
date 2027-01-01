@@ -78,7 +78,7 @@ export class BookingsService {
       SELECT b.id "businessId", b.name "businessName", b.is_demo "isDemo", br.id "branchId", br.name "branchName",
         br.address_line "addressLine", br.locality, br.city, ST_Y(br.location::geometry) lat, ST_X(br.location::geometry) lng,
         br.contact_phone phone, br.timezone, br.last_queue_heartbeat heartbeat, br.availability::text availability,
-        br.queue_version version, clock_timestamp() now, (clock_timestamp() AT TIME ZONE br.timezone)::date::text today
+        br.queue_version version, clock_timestamp() now, business_day(clock_timestamp(), br.timezone, br.day_ends_min)::text today
       FROM branches br JOIN businesses b ON b.id = br.business_id WHERE br.id = ${branchId}::uuid`;
     if (!s) throw notFound('Branch');
     return s;
@@ -181,10 +181,11 @@ export class BookingsService {
   }
 
   /** What is happening now, without anything personal. Also used for shared links. */
-  private track(b: Loaded, s: Shop): TrackView {
+  private async track(b: Loaded, s: Shop): Promise<TrackView> {
     const e = b.queueEntry!;
     const waiting = b.status === 'SCHEDULED' || b.status === 'WAITING';
     const isToday = e.queueDate.toISOString().slice(0, 10) === s.today;
+    const confidence = boardConfidence(s, this.stale);
     return {
       token: e.tokenNumber,
       status: b.status,
@@ -203,7 +204,11 @@ export class BookingsService {
               this.stale,
             )
           : null,
-      confidence: boardConfidence(s, this.stale),
+      serving:
+        waiting && isToday && b.mode !== 'DROP_OFF' && confidence !== 'STALE'
+          ? await this.servingNow(b.branchId, e.queueDate)
+          : [],
+      confidence,
       asOf: iso(s.heartbeat),
       availability: s.availability,
       readyAt: b.status === 'WAITING' && e.notBefore && e.notBefore > s.now ? iso(e.notBefore) : null,
@@ -215,6 +220,22 @@ export class BookingsService {
       version: s.version,
       now: s.now.toISOString(),
     };
+  }
+
+  /** Tokens only, and the newest call first. */
+  private async servingNow(branchId: string, queueDate: Date): Promise<number[]> {
+    const rows = await this.db.booking.findMany({
+      where: {
+        branchId,
+        status: { in: ['CALLED', 'IN_SERVICE'] },
+        mode: { not: 'DROP_OFF' },
+        queueEntry: { queueDate },
+      },
+      orderBy: { calledAt: 'desc' },
+      take: 4,
+      select: { queueEntry: { select: { tokenNumber: true } } },
+    });
+    return rows.map((r) => r.queueEntry!.tokenNumber);
   }
 
   /** Checks ownership. Anyone else's booking looks exactly like one that does not exist. */
@@ -249,7 +270,7 @@ export class BookingsService {
       quote: bookingQuote(b),
       attendee: b.attendee && { name: b.attendee.name, relationship: b.attendee.relationship },
       scheduledEnd: iso(b.scheduledEnd),
-      track: this.track(b, s),
+      track: await this.track(b, s),
       payment: { method: b.paymentMethod, state: b.paymentState },
       policy: { graceMinutes: rules.graceMinutes, cancellation: rules.cancellation },
       actions: {
@@ -390,7 +411,7 @@ export class BookingsService {
       isDemo: shop.isDemo,
       locality: shop.locality,
       timezone: shop.timezone,
-      track: this.track(b, shop),
+      track: await this.track(b, shop),
       claimable: s.claimable && !b.customerId && !b.guestSessionId,
     };
   }

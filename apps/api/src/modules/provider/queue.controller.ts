@@ -13,6 +13,7 @@ import {
   idempotent,
   lockBranch,
   noShow,
+  notFound,
   prioritise,
   randomToken,
   recalculate,
@@ -199,6 +200,39 @@ export class QueueController {
         traceId,
       });
       await this.refresh(tx, id, traceId);
+    });
+  }
+  /** One person, chair or room gets nobody new. Appointments stay, and so does everyone who chose this person. */
+  @Post('resources/:id/admissions')
+  @HttpCode(200)
+  @Contract({ body: admissionsInput })
+  async pauseResource(
+    @CurrentUser() { userId }: Principal,
+    @TraceId() traceId: string,
+    @Param('id', IdParam) id: string,
+    @Body(new Zod(admissionsInput)) { paused }: z.output<typeof admissionsInput>,
+  ) {
+    const r = await this.db.resource.findUnique({ where: { id }, select: { branchId: true } });
+    if (!r) throw notFound('Resource');
+    const { branch } = await this.access.requireBranch(userId, r.branchId, 'queue.operate', 'staff.manage');
+    await withTx(this.db, async (tx) => {
+      await lockBranch(tx, branch.id);
+      const now = await tx.resource.findUniqueOrThrow({ where: { id } });
+      if (now.status === 'ARCHIVED') throw notFound('Resource');
+      const status = paused ? 'PAUSED' : 'ACTIVE';
+      if (now.status === status) return;
+      await tx.resource.update({ where: { id }, data: { status } });
+      if (now.staffId) await tx.staff.update({ where: { id: now.staffId }, data: { status } });
+      await audit(tx, {
+        actorId: userId,
+        action: paused ? 'resource.paused' : 'resource.resumed',
+        targetType: 'resource',
+        targetId: id,
+        businessId: branch.businessId,
+        branchId: branch.id,
+        traceId,
+      });
+      await this.refresh(tx, branch.id, traceId);
     });
   }
   private refresh(tx: Tx, branchId: string, traceId: string) {

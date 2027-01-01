@@ -361,6 +361,6 @@ export class ShopMoneyController {
       changes: q,
       traceId,
     });
-    return this.money.csv({ branchId: id }, q, branch.timezone);
+    return this.money.csv({ branchId: id }, q, branch.timezone, branch.dayEndsMin);
   }
 }

@@ -19,8 +19,32 @@
   --color-bad: #ef4444;
   --color-bad-ink: #b91c1c;
   --color-bad-soft: #fef2f2;
+  /* Small text on navy. */
+  --color-night-text: #cbd5e1;
   --font-sans:
-    var(--font-geist-sans), 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', system-ui, sans-serif;
+    var(--font-inter), 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', system-ui, sans-serif;
+  --font-display:
+    var(--font-jakarta), 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', system-ui, sans-serif;
+  --font-mono:
+    var(--font-jetbrains), 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', ui-monospace,
+    monospace;
+  /* Every page uses this width, so the edges line up with the header. */
+  --container-page: 90rem;
+  --shadow-float: 0 18px 40px rgb(15 23 42 / 0.12);
+  --animate-live: live 1.8s ease-in-out infinite;
+  --animate-rise: rise 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  @keyframes live {
+    50% {
+      opacity: 0.45;
+      transform: scale(0.82);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
 }
 @layer base {
   body {
@@ -35,24 +59,106 @@
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
+  /* Places that an address with # leads to stay clear of the header. */
+  [id] {
+    scroll-margin-top: 5rem;
+  }
 }
-/* Unlayered so it beats the leading/tracking utilities: Devanagari marks need the extra line height. */
-:lang(hi) :is(h1, h2) {
+/* The name of a page. */
+@utility title {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 1.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  @media (width >= 40rem) {
+    font-size: 1.875rem;
+  }
+}
+/* The name of a part of a page. */
+@utility heading {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.25rem;
   line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+/* Tokens, times and prices: digits of one width that stand out from the text. */
+@utility figures {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+/* Small labels above a value. */
+@utility eyebrow {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@layer components {
+  /* A list in a white box of its own, with a line between its rows. Inside a card it needs no second box. */
+  .rows {
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: white;
+  }
+  .rows:empty {
+    display: none;
+  }
+  .rows > * {
+    padding-inline: 1rem;
+  }
+  .rows > * + * {
+    border-top: 1px solid var(--color-line);
+  }
+  @media (width >= 40rem) {
+    .rows > * {
+      padding-inline: 1.25rem;
+    }
+  }
+  .in-card .rows {
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .in-card .rows > * {
+    padding-inline: 0;
+  }
+}
+/* Unlayered so it beats the leading/tracking utilities: Devanagari marks need the extra line height, and thin strokes
+   are hard to read. */
+:lang(hi) :is(h1, h2, .title, .heading) {
+  line-height: 1.35;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+:lang(hi) .eyebrow {
   letter-spacing: 0;
 }
 .hero-grid {
   background-image:
-    linear-gradient(var(--color-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent 85%);
+    radial-gradient(circle at 1px 1px, rgb(15 23 42 / 0.05) 1px, transparent 0),
+    linear-gradient(to right, rgb(226 232 240 / 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(226 232 240 / 0.45) 1px, transparent 1px);
+  background-size:
+    20px 20px,
+    40px 40px,
+    40px 40px;
+}
+.night {
+  background-color: var(--color-ink);
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0);
+  background-size: 24px 24px;
+  color: white;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

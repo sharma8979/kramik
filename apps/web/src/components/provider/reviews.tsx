@@ -56,13 +56,12 @@ export function ShopReviewList({ businessId }: { businessId: string }) {
   const again = () => void qc.invalidateQueries({ queryKey: key });
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-medium tracking-tight">{t('reviews')}</h2>
       {first.summary.count > 0 && <StarSummary s={first.summary} />}
       <p className="max-w-2xl text-muted-strong">{t('reviewShopNote')}</p>
       {!items.length ? (
-        <p className="border-y border-line py-6 text-lg">{t('noReviews')}</p>
+        <p className="rounded-2xl border border-line bg-white px-5 py-6 text-lg">{t('noReviews')}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {items.map((r) => (
             <li key={r.id} className="space-y-3 py-5">
               <ReviewBody r={reply === r.id ? { ...r, response: null } : r}>

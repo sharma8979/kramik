@@ -3,6 +3,7 @@ import type { AdminCategoryView } from '@kramik/shared';
 import { CATEGORY_STATUSES } from '@kramik/shared/values';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { PageTitle } from '@/components/admin/common';
 import { CategoryOnlyFields, PolicyFields, readCategoryRules } from '@/components/policy-fields';
 import { FormError, text } from '@/components/provider/common';
 import { useT } from '@/components/providers';
@@ -188,14 +189,14 @@ export default function CategoriesPage() {
   const ordered = tops.flatMap((p) => [p, ...(q.data?.filter((c) => c.parentId === p.id) ?? [])]);
   return (
     <>
-      <h1 className="mb-6 text-3xl font-medium tracking-tight">{t('adminCategories')}</h1>
+      <PageTitle>{t('adminCategories')}</PageTitle>
       {q.isError ? (
         <Failure error={q.error} retry={() => void q.refetch()} />
       ) : !q.data ? (
         <Skeleton rows={5} />
       ) : (
         <>
-          <ul className="divide-y divide-line border-y border-line">
+          <ul className="rows">
             {ordered.map((c) => {
               const name = (lang === 'hi' && c.nameHi) || c.name;
               const rules = c.policy ?? tops.find((p) => p.id === c.parentId)?.policy;

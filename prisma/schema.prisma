@@ -30,6 +30,8 @@ enum MembershipStatus {
 enum OtpPurpose {
   LOGIN
   GUEST
+  CHANGE_PHONE
+  RECOVER
 }
 
 enum CategoryStatus {
@@ -334,6 +336,8 @@ model User {
   status UserStatus @default(ACTIVE)
   preferences Json @default("{}")
   reminderMinutes Int[] @default([0]) @map("reminder_minutes")
+  recoveryDigest String? @unique @map("recovery_digest")
+  recoveryMadeAt DateTime? @map("recovery_made_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships Membership[] @relation("Membership_user")
@@ -559,7 +563,10 @@ model Branch {
   location Unsupported("geography(Point, 4326)")
   timezone String @default("Asia/Kolkata")
   contactPhone String? @map("contact_phone")
+  /// Hours past midnight count on: 26:00 is 2 am.
   openingRules Json @map("opening_rules")
+  /// Minutes after midnight when the working day ends. The database works it out from the opening hours.
+  dayEndsMin Int @default(0) @map("day_ends_min")
   accessibility String[]
   availability BranchAvailability @default(OPEN)
   admissionsPaused Boolean @default(false) @map("admissions_paused")

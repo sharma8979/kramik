@@ -1,6 +1,7 @@
 'use client';
 import type { Page } from '@kramik/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { PageTitle } from '@/components/admin/common';
 import { useT } from '@/components/providers';
 import { Button, Failure, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -21,7 +22,7 @@ export default function AuditPage() {
   const rows = q.data?.pages.flatMap((p) => p.items);
   return (
     <>
-      <h1 className="mb-6 text-3xl font-medium tracking-tight">{t('audit')}</h1>
+      <PageTitle>{t('audit')}</PageTitle>
       {q.isError && !rows ? (
         <Failure error={q.error} retry={() => void q.refetch()} />
       ) : !rows ? (

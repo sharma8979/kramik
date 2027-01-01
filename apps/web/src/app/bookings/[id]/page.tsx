@@ -10,7 +10,7 @@ import { BookingProblem } from '@/components/booking/frame';
 import { JobPanel } from '@/components/booking/job';
 import { PolicyNotes, QuoteTable } from '@/components/booking/quote';
 import { ReviewSection } from '@/components/booking/review';
-import { TrackPanel } from '@/components/booking/track';
+import { StatusOf, TrackPanel } from '@/components/booking/track';
 import { useBooking } from '@/components/booking/use-booking';
 import { BookingMoney } from '@/components/money';
 import { useT } from '@/components/providers';
@@ -86,7 +86,7 @@ export default function BookingPage() {
   useCallSeen(b);
   if (!b)
     return (
-      <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 md:py-12">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:py-12">
         <BookingProblem q={q} />
       </div>
     );
@@ -97,23 +97,25 @@ export default function BookingPage() {
     rebook: b.id,
   });
   return (
-    <div className="mx-auto max-w-2xl space-y-8 px-4 py-8 sm:px-6 md:py-12">
-      <header>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-strong">
-          {t('reference')} {b.reference}
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 md:py-12">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="title">
+            <Link href={`/businesses/${shop.businessId}`} className="hover:text-brand-dark">
+              {shop.businessName}
+            </Link>
+          </h1>
+          <p className="mt-1 text-muted-strong">
+            <span className="figures">{b.reference}</span> · {shop.addressLine}, {shop.locality}, {shop.city}
+          </p>
+        </div>
+        <p className="flex flex-wrap gap-2">
+          <StatusOf status={track.status} />
           {shop.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
-        </p>
-        <h1 className="mt-1 text-3xl font-medium tracking-tight">
-          <Link href={`/businesses/${shop.businessId}`} className="hover:text-brand-dark">
-            {shop.businessName}
-          </Link>
-        </h1>
-        <p className="text-muted-strong">
-          {shop.addressLine}, {shop.locality}, {shop.city}
         </p>
       </header>
       {q.isError && (
-        <p role="status" className="flex items-center gap-2 rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">
+        <p role="status" className="flex items-center gap-2 rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">
           <WifiOff aria-hidden className="size-4 shrink-0" /> {t('liveOff')}
         </p>
       )}
@@ -130,7 +132,7 @@ export default function BookingPage() {
         />
       )}
       {b.service.startException && (
-        <p className="rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">
+        <p className="rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">
           {t('startedNoPin', { reason: t(`exc_${b.service.startException}`) })}
         </p>
       )}

@@ -1,14 +1,13 @@
 'use client';
 import type { JobBoard, JobCard } from '@kramik/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Radio } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { dayAndTime, dayText, money, paise } from '@/lib/format';
 import { useSave, useServerNow } from '@/lib/hooks';
 import { pollEvery, useLive } from '@/lib/live';
 import { useT } from '../providers';
-import { Alert, Badge, Button, Choice, Failure, Field, Modal, Skeleton } from '../ui';
+import { Alert, Badge, Button, Choice, Failure, Field, LiveDot, Modal, Skeleton } from '../ui';
 import { useBranch } from './branch-frame';
 import { ChargeDialog, type Charged } from './charge';
 import { PinField, Reasons, reasonsFor } from './serve';
@@ -184,7 +183,7 @@ function Job({ job, board, now, onCollected }: Pick<P, 'job' | 'board' | 'now' |
   const [first, ...rest] = job.actions as Action[];
   return (
     <article className="flex flex-wrap items-start gap-x-5 gap-y-3 py-5">
-      <p className="w-14 shrink-0 text-4xl font-medium tracking-tight tabular-nums">
+      <p className="figures w-14 shrink-0 text-3xl font-medium">
         <span className="sr-only">{t('jobNumber')} </span>
         {job.token}
       </p>
@@ -305,7 +304,7 @@ export function Jobs({ branchId }: { branchId: string }) {
   return (
     <div className="space-y-8">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-strong">
-        <Radio aria-hidden className={`size-4 shrink-0 ${live ? 'text-ok-ink' : 'text-warn-ink'}`} />
+        <LiveDot on={live && !q.isError} />
         {q.isError ? t('queueOfflineNote') : t(live ? 'liveOn' : 'liveOff')}
         {board.branch.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
       </p>
@@ -320,7 +319,7 @@ export function Jobs({ branchId }: { branchId: string }) {
       {q.isPlaceholderData ? (
         <Skeleton rows={3} />
       ) : board.jobs.length ? (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {board.jobs.map((j) => (
             <li key={j.bookingId}>
               <Job
@@ -333,7 +332,7 @@ export function Jobs({ branchId }: { branchId: string }) {
           ))}
         </ul>
       ) : (
-        <p className="border-y border-line py-6 text-lg">{t('noJobs')}</p>
+        <p className="rounded-2xl border border-line bg-white px-5 py-6 text-lg">{t('noJobs')}</p>
       )}
       {can('branch.settings') && <Limit board={board} />}
       <ChargeDialog of={charge} onClose={() => setCharge(null)} />

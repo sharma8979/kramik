@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { seedId } from '../../prisma/seed';
 import { testPhone, type Client } from './helpers';
 
-/** A zone where it is now about ten in the morning, so no test depends on the time of day. */
-export const morningZone = () => {
-  const offset = ((10 - new Date().getUTCHours() + 36) % 24) - 12;
+/** A zone where the clock now shows this hour, by default ten in the morning, so no test depends on the time of day. */
+export const zoneAt = (hour = 10) => {
+  const offset = ((hour - new Date().getUTCHours() + 36) % 24) - 12;
   return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
 };
 export const RULES: PolicyRules = {
@@ -19,9 +19,9 @@ export const RULES: PolicyRules = {
   cancellation: { freeUntilMinutesBefore: 60, lateFeePercent: 0 },
   automaticNoShow: true,
 };
-const ALL_DAY = Object.fromEntries(
-  ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, [['00:00', '24:00']]]),
-);
+/** The same opening hours on every day of the week. */
+export const everyDay = (...hours: [string, string][]) =>
+  Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, hours]));
 export interface Shop {
   businessId: string;
   branchId: string;
@@ -39,6 +39,9 @@ export async function makeShop(
     categoryId?: string;
     /** Changes to the published version of a service, for example a price range. */
     versions?: Record<string, object>;
+    /** The hour it is now at the shop. */
+    hour?: number;
+    hours?: ReturnType<typeof everyDay>;
   } = {},
 ): Promise<Shop> {
   const categoryId = o.categoryId ?? seedId('cat:salons');
@@ -56,7 +59,7 @@ export async function makeShop(
   await db.$executeRaw`
     INSERT INTO branches (id, business_id, name, address_line, locality, city, pin_code, location, timezone, opening_rules, last_queue_heartbeat, updated_at)
     VALUES (${branchId}::uuid, ${business.id}::uuid, 'Main', '1 Test Road', 'Testpur', 'New Delhi', '110001',
-      ST_SetSRID(ST_MakePoint(77.2, 28.6), 4326)::geography, ${morningZone()}, ${JSON.stringify(ALL_DAY)}::jsonb,
+      ST_SetSRID(ST_MakePoint(77.2, 28.6), 4326)::geography, ${zoneAt(o.hour)}, ${JSON.stringify(o.hours ?? everyDay(['00:00', '24:00']))}::jsonb,
       ${o.operating === false ? null : new Date()}, now())`;
   await db.membership.create({
     data: { userId: owner.id, roleId: seedId('role:owner'), businessId: business.id },

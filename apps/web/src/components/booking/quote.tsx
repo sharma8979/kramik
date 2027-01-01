@@ -16,19 +16,19 @@ export const totalText = (q: Pick<QuoteView, 'totalMinor' | 'maxTotalMinor'>, t:
 export function QuoteTable({ quote }: { quote: QuoteView }) {
   const { t, lang } = useT();
   return (
-    <dl className="divide-y divide-line border-y border-line">
+    <dl className="divide-y divide-line">
       {quote.items.map((i) => (
         <div key={i.serviceId} className="flex justify-between gap-4 py-3">
           <dt className="min-w-0">
             {(lang === 'hi' && i.nameHi) || i.name}
             <span className="block text-sm text-muted-strong">{t('aboutMin', { n: i.durationMin })}</span>
           </dt>
-          <dd className="font-medium whitespace-nowrap tabular-nums">{priceText(i.pricing, t)}</dd>
+          <dd className="figures font-medium whitespace-nowrap">{priceText(i.pricing, t)}</dd>
         </div>
       ))}
       <div className="flex justify-between gap-4 py-3">
         <dt className="font-medium">{t('total')}</dt>
-        <dd className="text-lg font-medium whitespace-nowrap tabular-nums">{totalText(quote, t)}</dd>
+        <dd className="figures text-lg font-medium whitespace-nowrap">{totalText(quote, t)}</dd>
       </div>
     </dl>
   );

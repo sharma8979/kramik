@@ -27,17 +27,17 @@ export default function OfflinePage() {
   }, []);
   const at = (iso: string, zone: string) => dayAndTime(iso, lang, zone, now, t);
   return (
-    <div className="mx-auto max-w-2xl space-y-10 px-4 py-14 sm:px-6 md:py-20">
+    <div className="mx-auto max-w-2xl space-y-8 px-4 py-14 sm:px-6 md:py-20">
       <header className="space-y-4">
         <WifiOff aria-hidden className="size-8 text-muted" />
-        <h1 className="text-3xl font-medium tracking-tight">{t('offlineTitle')}</h1>
+        <h1 className="title">{t('offlineTitle')}</h1>
         <p className="text-lg text-muted-strong">{t('offlineBody')}</p>
         <Button onClick={() => location.replace(wanted())}>{t('retry')}</Button>
       </header>
       {saved.length > 0 && (
         <Section id="last-known" title={t('lastKnown')}>
-          <p className="mb-4 rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">{t('lastKnownNote')}</p>
-          <ul className="divide-y divide-line border-y border-line">
+          <p className="mb-4 rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">{t('lastKnownNote')}</p>
+          <ul className="rows">
             {saved.map((s) => (
               <li key={s.id} className="py-4">
                 <p className="font-medium">{s.shop}</p>

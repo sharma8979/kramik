@@ -23,6 +23,7 @@ import {
   Badge,
   Button,
   buttonClass,
+  card,
   Check,
   Choice,
   cn,
@@ -49,12 +50,10 @@ interface Choices {
 type Shop = BusinessDetail;
 type Reserve = ReturnType<typeof useSave<HoldView>>;
 
-const Title = ({ children }: { children: string }) => (
-  <h2 className="mb-4 text-2xl font-medium tracking-tight">{children}</h2>
-);
+const Title = ({ children }: { children: string }) => <h2 className="heading mb-4">{children}</h2>;
 /** Stays in reach at the bottom of a phone, above the navigation bar. */
 const Bar = ({ children }: { children: React.ReactNode }) => (
-  <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-white px-4 py-3 md:bottom-0">
+  <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-5 -mb-5 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-line bg-white px-5 py-3 sm:-mx-7 sm:-mb-7 sm:px-7 sm:py-4 md:bottom-0">
     {children}
   </div>
 );
@@ -93,7 +92,7 @@ function Services({ shop, choice, go }: { shop: Shop; choice: Choices; go: Go })
           >
             <span className="flex flex-wrap items-baseline justify-between gap-x-4">
               <span className="font-medium">{(lang === 'hi' && s.nameHi) || s.name}</span>
-              <span className="font-medium tabular-nums">{priceText(s.pricing, t)}</span>
+              <span className="figures font-medium">{priceText(s.pricing, t)}</span>
             </span>
             {s.description && <span className="block text-muted-strong">{s.description}</span>}
             <span className="block text-sm text-muted-strong tabular-nums">
@@ -103,8 +102,8 @@ function Services({ shop, choice, go }: { shop: Shop; choice: Choices; go: Go })
         ))}
       </div>
       {chosen.length > 0 && able.length + (unable ? 1 : 0) > 0 && (
-        <fieldset className="mt-10">
-          <legend className="mb-4 text-2xl font-medium tracking-tight">{t('chooseStaff')}</legend>
+        <fieldset className="mt-8">
+          <legend className="heading mb-4">{t('chooseStaff')}</legend>
           {unable && (
             <div className="mb-3">
               <Alert>{t('staffCannot', { name: wanted?.name ?? '' })}</Alert>
@@ -367,7 +366,7 @@ function Review({
     >
       <div>
         <Title>{t('reviewTitle')}</Title>
-        <p className="rounded-lg bg-brand-soft px-4 py-3 text-brand-dark tabular-nums">
+        <p className="rounded-xl border border-warn/35 bg-warn-soft px-4 py-3 text-warn-ink tabular-nums">
           {t(hold.mode === 'LIVE_QUEUE' ? 'priceFor' : hold.mode === 'FIXED' ? 'heldFor' : 'placeHeldFor', {
             time: countdown(left),
           })}
@@ -405,7 +404,7 @@ function Review({
         </div>
       </section>
       <fieldset>
-        <legend className="mb-3 text-xl font-medium">{t('whoComing')}</legend>
+        <legend className="heading mb-3">{t('whoComing')}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           <Choice name="who" checked={!who} onChange={() => setWho('')}>
             {t('me')}
@@ -438,7 +437,7 @@ function Review({
       </fieldset>
       {online !== 'OFF' && (
         <fieldset>
-          <legend className="mb-3 text-xl font-medium">{t('howToPay')}</legend>
+          <legend className="heading mb-3">{t('howToPay')}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             {online === 'OPTIONAL' && (
               <Choice name="pay" checked={!payNow} onChange={() => setPayNow(false)}>
@@ -496,8 +495,8 @@ function Review({
 function HoldEnded({ go, reserve, submit }: Pick<StepProps, 'go' | 'reserve' | 'submit'>) {
   const { t, err } = useT();
   return (
-    <div className="space-y-4 rounded-2xl border border-line p-6">
-      <h2 className="text-xl font-medium">{t('holdEnded')}</h2>
+    <div className="space-y-4">
+      <h2 className="heading">{t('holdEnded')}</h2>
       <p className="text-muted-strong">{t('holdEndedBody')}</p>
       {reserve.error && !reserve.busy && <Alert>{err(reserve.error)}</Alert>}
       <div className="flex flex-wrap gap-3">
@@ -623,7 +622,7 @@ export function BookingWizard({ showDevInbox }: { showDevInbox: boolean }) {
   if (q.error instanceof ApiError && q.error.status === 404)
     return (
       <>
-        <h1 className="mb-6 text-3xl font-medium">{t('notFound')}</h1>
+        <h1 className="title mb-6">{t('notFound')}</h1>
         <Link href="/explore" className={buttonClass()}>
           {t('explore')}
         </Link>
@@ -678,29 +677,39 @@ export function BookingWizard({ showDevInbox }: { showDevInbox: boolean }) {
         </Link>
         {shop.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
       </p>
-      <h1 className="mt-1 text-3xl font-medium tracking-tight">{t('bookAt', { name: shop.name })}</h1>
-      <ol className="mt-6 mb-8 grid grid-cols-3 gap-2 text-sm">
+      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h1 className="title">{t('bookAt', { name: shop.name })}</h1>
+        <p aria-hidden className="figures text-sm text-muted-strong">
+          {t('stepOf', { n: STEPS.indexOf(step) + 1, all: STEPS.length })}
+        </p>
+      </div>
+      <ol className="my-6 grid grid-cols-3 gap-2 text-sm">
         {STEPS.map((s, i) => (
           <li
             key={s}
             aria-current={s === step ? 'step' : undefined}
-            className={cn(
-              'border-t-4 border-line pt-2 text-muted-strong',
-              i <= STEPS.indexOf(step) && 'border-brand',
-              s === step && 'font-medium text-ink',
-            )}
+            className={cn('text-muted-strong', s === step && 'font-medium text-ink')}
           >
+            <span
+              aria-hidden
+              className={cn(
+                'mb-2 block h-1.5 rounded-full',
+                i <= STEPS.indexOf(step) ? 'bg-brand' : 'bg-line',
+              )}
+            />
             {i + 1}. {t(STEP_NAMES[s])}
           </li>
         ))}
       </ol>
-      {step === 'services' ? (
-        <Services shop={shop} choice={choice} go={go} />
-      ) : step === 'time' ? (
-        <Time {...p} />
-      ) : (
-        <ReviewStep {...p} showDevInbox={showDevInbox} holdId={get('hold')} />
-      )}
+      <div className={cn(card, 'p-5 sm:p-7')}>
+        {step === 'services' ? (
+          <Services shop={shop} choice={choice} go={go} />
+        ) : step === 'time' ? (
+          <Time {...p} />
+        ) : (
+          <ReviewStep {...p} showDevInbox={showDevInbox} holdId={get('hold')} />
+        )}
+      </div>
     </>
   );
 }

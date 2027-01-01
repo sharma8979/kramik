@@ -86,12 +86,9 @@ export default function FinancePage() {
       </RangePicker>
       <Load<AdminFinance> path={`/admin/finance?${query}`} queryKey={['admin-finance', range]} every={30_000}>
         {(f, fresh) => (
-          <div
-            aria-busy={!fresh}
-            className={cn('mt-8 space-y-10 transition-opacity', !fresh && 'opacity-60')}
-          >
+          <div aria-busy={!fresh} className={cn('mt-8 space-y-6 transition-opacity', !fresh && 'opacity-60')}>
             {f.simulated && (
-              <p className="max-w-2xl rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">{t('financeTest')}</p>
+              <p className="max-w-2xl rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">{t('financeTest')}</p>
             )}
             <Tiles
               items={[
@@ -105,7 +102,7 @@ export default function FinancePage() {
             />
             <Section id="cases" title={t('financeCases')} note={t('financeCasesNote')}>
               {f.cases.length ? (
-                <ul className="divide-y divide-line border-y border-line">
+                <ul className="rows">
                   {f.cases.map((c) => (
                     <Case key={c.id} c={c} />
                   ))}

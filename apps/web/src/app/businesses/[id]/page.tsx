@@ -2,16 +2,16 @@
 import type { BusinessDetail, ListingView } from '@kramik/shared';
 import { DAYS } from '@kramik/shared/values';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Heart, Navigation, Phone } from 'lucide-react';
+import { ArrowLeft, Heart, Navigation, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Earliest, OpenState, Photo, Rating, Wait } from '@/components/listing';
+import { Earliest, OpenState, Photo, Rating, samplePhoto, Wait } from '@/components/listing';
 import { useAreas, useSavedPlace } from '@/components/place-picker';
 import { useT } from '@/components/providers';
 import { Reliability } from '@/components/reliability';
 import { PublicReviews } from '@/components/reviews';
 import { SketchMap } from '@/components/sketch-map';
-import { Alert, Badge, Button, buttonClass, cn, Failure, Section, Skeleton } from '@/components/ui';
+import { Alert, Badge, Button, buttonClass, card, cn, Failure, Section, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { dateTime, directionsUrl, hoursText, priceText } from '@/lib/format';
 import { useMe } from '@/lib/hooks';
@@ -53,65 +53,69 @@ function SaveButton({ id }: { id: string }) {
     </>
   );
 }
-function Branch({
-  b,
-  many,
-  bookable,
-}: {
-  b: BusinessDetail['branches'][number];
-  many: boolean;
-  bookable: boolean;
-}) {
+type BranchView = BusinessDetail['branches'][number];
+/** Where it is, how long the wait is now, and what to do next. */
+function BranchHead({ b, many, bookable }: { b: BranchView; many: boolean; bookable: boolean }) {
+  const { t } = useT();
+  return (
+    <div>
+      {many && <h2 className="title mb-1">{b.name}</h2>}
+      <p className="text-muted-strong">
+        {b.addressLine}, {b.locality}, {b.city} {b.pinCode}
+      </p>
+      <div className="mt-3 text-sm text-muted-strong">
+        <OpenState open={b.openNow} availability={b.availability} />
+      </div>
+      {bookable && (
+        <p className="mt-3 text-lg text-muted-strong">
+          <Wait wait={b.wait} />
+        </p>
+      )}
+      {bookable && b.earliest && (
+        <p className="mt-1 text-muted-strong">
+          <Earliest at={b.earliest} timezone={b.timezone} />
+        </p>
+      )}
+      <div className="mt-5 flex flex-wrap gap-3">
+        {bookable && (
+          <Link
+            className={buttonClass('primary', 'px-7')}
+            href={`/book/${b.id}`}
+            aria-label={many ? t('bookAt', { name: b.name }) : undefined}
+          >
+            {t('bookNow')}
+          </Link>
+        )}
+        <a
+          className={buttonClass('secondary')}
+          target="_blank"
+          rel="noopener noreferrer"
+          href={directionsUrl(b.lat, b.lng)}
+        >
+          <Navigation aria-hidden className="size-4" /> {t('directions')}
+        </a>
+        {b.contactPhone && (
+          <a className={buttonClass('secondary')} href={`tel:${b.contactPhone}`}>
+            <Phone aria-hidden className="size-4" /> {t('call')}
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+function Branch({ b, many, bookable }: { b: BranchView; many: boolean; bookable: boolean }) {
   const { t, lang } = useT();
   const place = useSavedPlace();
   const areas = useAreas();
   return (
-    <div className="space-y-8">
-      <div>
-        {many && <h2 className="text-2xl font-medium">{b.name}</h2>}
-        <p className="text-muted-strong">
-          {b.addressLine}, {b.locality}, {b.city} {b.pinCode}
-        </p>
-        <div className="mt-3 text-sm text-muted-strong">
-          <OpenState open={b.openNow} availability={b.availability} />
+    <div className="space-y-6">
+      {many && (
+        <div className={cn(card, 'p-5 sm:p-6')}>
+          <BranchHead b={b} many bookable={bookable} />
         </div>
-        {bookable && (
-          <p className="mt-3 text-lg text-muted-strong">
-            <Wait wait={b.wait} />
-          </p>
-        )}
-        {bookable && b.earliest && (
-          <p className="mt-1 text-muted-strong">
-            <Earliest at={b.earliest} timezone={b.timezone} />
-          </p>
-        )}
-        <div className="mt-4 flex flex-wrap gap-3">
-          {bookable && (
-            <Link
-              className={buttonClass()}
-              href={`/book/${b.id}`}
-              aria-label={many ? t('bookAt', { name: b.name }) : undefined}
-            >
-              {t('bookNow')}
-            </Link>
-          )}
-          <a
-            className={buttonClass('secondary')}
-            target="_blank"
-            rel="noopener noreferrer"
-            href={directionsUrl(b.lat, b.lng)}
-          >
-            <Navigation aria-hidden className="size-4" /> {t('directions')}
-          </a>
-          {b.contactPhone && (
-            <a className={buttonClass('secondary')} href={`tel:${b.contactPhone}`}>
-              <Phone aria-hidden className="size-4" /> {t('call')}
-            </a>
-          )}
-        </div>
-      </div>
+      )}
       <Section id={`s-${b.id}`} title={t('services')}>
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {b.services.map((s) => (
             <li key={s.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-4">
               <div className="min-w-0 flex-1 basis-56">
@@ -121,7 +125,7 @@ function Branch({
                   {t('usually', { a: s.durationLowMin, b: s.durationHighMin })}
                 </p>
               </div>
-              <p className="font-medium tabular-nums">{priceText(s.pricing, t)}</p>
+              <p className="figures text-[15px]">{priceText(s.pricing, t)}</p>
             </li>
           ))}
         </ul>
@@ -138,7 +142,7 @@ function Branch({
           </ul>
         </Section>
       )}
-      <div className="grid gap-8 sm:grid-cols-2">
+      <div className="grid gap-6 sm:grid-cols-2">
         <Section id={`h-${b.id}`} title={t('hours')}>
           <dl className="space-y-1.5">
             {DAYS.map((d) => (
@@ -203,10 +207,10 @@ export default function BusinessPage() {
   const missing = q.error instanceof ApiError && q.error.status === 404;
   const b = q.data;
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:py-12">
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 md:py-8">
       {missing ? (
         <>
-          <h1 className="mb-6 text-3xl font-medium">{t('notFound')}</h1>
+          <h1 className="mb-6 title">{t('notFound')}</h1>
           <Link href="/explore" className={buttonClass()}>
             {t('explore')}
           </Link>
@@ -216,44 +220,69 @@ export default function BusinessPage() {
       ) : !b ? (
         <Skeleton rows={5} />
       ) : (
-        <div className="space-y-8">
-          {b.photos.length > 0 ? (
-            <ul className="flex snap-x gap-3 overflow-x-auto" tabIndex={0} aria-label={t('photos')}>
-              {b.photos.map((p) => (
-                <li key={p.id} className="shrink-0 snap-start">
-                  <Photo id={p.id} alt={p.alt} icon={b.category.icon} className="h-56 w-80 max-w-[80vw]" />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Photo id={null} alt="" icon={b.category.icon} className="h-36 w-full sm:h-48" />
-          )}
-          <header>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">{b.name}</h1>
-                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-strong">
-                  <Link className="underline underline-offset-4" href={`/categories/${b.category.slug}`}>
-                    {(lang === 'hi' && b.category.nameHi) || b.category.name}
-                  </Link>
-                  <Rating rating={b.rating} />
-                  {b.isDemo ? (
-                    <Badge tone="warn">{t('demo')}</Badge>
-                  ) : (
-                    <Badge tone="ok">{t('verified')}</Badge>
-                  )}
-                </p>
+        <div className="space-y-6">
+          <Link
+            href="/explore"
+            className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-[15px] text-muted-strong hover:text-ink"
+          >
+            <ArrowLeft aria-hidden className="size-4" /> {t('backToResults')}
+          </Link>
+          <section
+            aria-labelledby="name"
+            className={cn(card, 'overflow-hidden md:grid md:grid-cols-[2fr_3fr] md:items-stretch')}
+          >
+            {b.photos.length > 1 ? (
+              <ul className="flex snap-x overflow-x-auto" tabIndex={0} aria-label={t('photos')}>
+                {b.photos.map((p) => (
+                  <li key={p.id} className="w-full shrink-0 snap-start">
+                    <Photo
+                      id={p.id}
+                      alt={p.alt}
+                      icon={b.category.icon}
+                      className="h-56 w-full rounded-none md:h-full"
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Photo
+                id={b.photos[0]?.id ?? null}
+                sample={samplePhoto(b)}
+                alt={b.photos[0]?.alt ?? ''}
+                icon={b.category.icon}
+                className="h-52 w-full rounded-none md:h-full md:min-h-80"
+              />
+            )}
+            <div className="min-w-0 p-5 sm:p-8">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-strong">
+                {b.isDemo ? (
+                  <Badge tone="warn">{t('demo')}</Badge>
+                ) : (
+                  <Badge tone="brand">{t('verified')}</Badge>
+                )}
+                <Link className="underline underline-offset-4" href={`/categories/${b.category.slug}`}>
+                  {(lang === 'hi' && b.category.nameHi) || b.category.name}
+                </Link>
+                <Rating rating={b.rating} />
+              </p>
+              <h1 id="name" className="title mt-3">
+                {b.name}
+              </h1>
+              {b.description && <p className="mt-2 max-w-2xl text-muted-strong">{b.description}</p>}
+              {b.branches.length === 1 && (
+                <div className="mt-2">
+                  <BranchHead b={b.branches[0]!} many={false} bookable={b.categoryOpen} />
+                </div>
+              )}
+              <div className="mt-3">
+                <SaveButton id={b.id} />
               </div>
-              <SaveButton id={b.id} />
             </div>
-            {b.description && <p className="mt-4 max-w-2xl text-lg">{b.description}</p>}
-            {b.isDemo && (
-              <p className="mt-4 rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">{t('demoNote')}</p>
-            )}
-            {!b.categoryOpen && (
-              <p className="mt-3 rounded-lg bg-brand-soft px-4 py-3 text-brand-dark">{t('categoryLater')}</p>
-            )}
-          </header>
+          </section>
+          {b.isDemo && <p className="rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">{t('demoNote')}</p>}
+          {!b.categoryOpen && (
+            <p className="rounded-xl bg-brand-soft px-4 py-3 text-brand-dark">{t('categoryLater')}</p>
+          )}
           {b.branches.map((x) => (
             <Branch key={x.id} b={x} many={b.branches.length > 1} bookable={b.categoryOpen} />
           ))}

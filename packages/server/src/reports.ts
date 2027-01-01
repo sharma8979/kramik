@@ -22,12 +22,14 @@ const share = (part: number, n: number) => measured(n ? (part / n) * 100 : null,
 interface Span {
   branchId: string;
   timezone: string;
+  /** Minutes after midnight when the shop's working day ends. */
+  dayEndsMin: number;
   from: string;
   to: string;
 }
 type Filter = Pick<ReportQuery, 'serviceId' | 'staffId'>;
 /**
- * The bookings a report is about, by the shop's own calendar day. Everything is read from the bookings, reservations
+ * The bookings a report is about, by the shop's own working day. Everything is read from the bookings, reservations
  * and payments themselves, so a report can always be checked against them.
  */
 const chosen = (s: Span, f: Filter) => Prisma.sql`
@@ -44,6 +46,11 @@ const chosen = (s: Span, f: Filter) => Prisma.sql`
       AND (${f.serviceId ?? null}::uuid IS NULL OR EXISTS (
         SELECT 1 FROM booking_items i JOIN service_versions v ON v.id = i.service_version_id
         WHERE i.booking_id = p.id AND v.service_id = ${f.serviceId ?? null}::uuid)))`;
+
+/** The working day a visit began on, and the moment a working day starts. */
+const dayOf = (s: Span) => Prisma.sql`business_day(started_at, ${s.timezone}, ${s.dayEndsMin}::int)`;
+const dayStart = (s: Span, day: Prisma.Sql) =>
+  Prisma.sql`day_start(${day}, ${s.timezone}, ${s.dayEndsMin}::int)`;
 
 export async function reportOf(
   db: Db,
@@ -72,10 +79,10 @@ export async function reportOf(
       FROM generate_series(${s.from}::date, ${s.to}::date, interval '1 day') d LEFT JOIN mine m ON m.queue_date = d::date
       GROUP BY d ORDER BY d`,
     db.$queryRaw<ReportView['hours']>`
-      WITH ${base} SELECT EXTRACT(HOUR FROM started_at AT TIME ZONE ${s.timezone})::int "hour", count(*)::int visits
+      WITH ${base} SELECT floor(EXTRACT(EPOCH FROM (started_at AT TIME ZONE ${s.timezone}) - ${dayOf(s)}::timestamp) / 3600)::int "hour", count(*)::int visits
       FROM mine WHERE started_at IS NOT NULL GROUP BY 1 ORDER BY 1`,
     db.$queryRaw<ReportView['weekdays']>`
-      WITH ${base} SELECT EXTRACT(ISODOW FROM started_at AT TIME ZONE ${s.timezone})::int "day", count(*)::int visits
+      WITH ${base} SELECT EXTRACT(ISODOW FROM ${dayOf(s)})::int "day", count(*)::int visits
       FROM mine WHERE started_at IS NOT NULL GROUP BY 1 ORDER BY 1`,
     db.$queryRaw<
       {
@@ -106,13 +113,13 @@ export async function reportOf(
         FROM shifts h JOIN resources r ON r.id = h.resource_id AND r.staff_id IS NOT NULL
         CROSS JOIN LATERAL unnest(
           tstzmultirange(tstzrange(h.start_at, h.end_at)) * tstzmultirange(tstzrange(
-            ${s.from}::date::timestamp AT TIME ZONE ${s.timezone},
-            LEAST(now(), (${s.to}::date + 1)::timestamp AT TIME ZONE ${s.timezone})))
+            LEAST(now(), ${dayStart(s, Prisma.sql`${s.from}::date`)}),
+            LEAST(now(), ${dayStart(s, Prisma.sql`${s.to}::date + 1`)})))
           - COALESCE((SELECT range_agg(tstzrange(x.start_at, x.end_at)) FROM availability_exceptions x
               WHERE x.branch_id = r.branch_id AND (x.resource_id IS NULL OR x.resource_id = r.id)
                 AND x.start_at < h.end_at AND x.end_at > h.start_at), '{}'::tstzmultirange)) part
-        WHERE r.branch_id = ${s.branchId}::uuid AND h.end_at > ${s.from}::date::timestamp AT TIME ZONE ${s.timezone}
-          AND h.start_at < LEAST(now(), (${s.to}::date + 1)::timestamp AT TIME ZONE ${s.timezone})
+        WHERE r.branch_id = ${s.branchId}::uuid AND h.end_at > ${dayStart(s, Prisma.sql`${s.from}::date`)}
+          AND h.start_at < LEAST(now(), ${dayStart(s, Prisma.sql`${s.to}::date + 1`)})
         GROUP BY r.staff_id)
       SELECT t.id, t.display_name "name", count(m.id) FILTER (WHERE m.status = 'COMPLETED')::int completed,
         COALESCE(sum(m.minutes) FILTER (WHERE m.status = 'COMPLETED' AND m.mode <> 'DROP_OFF'), 0)::int "busyMinutes",

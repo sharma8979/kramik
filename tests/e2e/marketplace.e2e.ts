@@ -22,7 +22,7 @@ const press = (page: Page, name: string) => page.getByRole('button', { name, exa
 test('search, filter, open a business and come back', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Service, business or area').fill('shave');
-  await press(page, 'Search');
+  await press(page, 'Find services');
   await expect(page).toHaveURL('/explore?q=shave');
   await expect(card(page, 'Kanghi & Co. Barbers')).toBeVisible();
   await expect(card(page, 'Neem Street Salon')).toHaveCount(0);

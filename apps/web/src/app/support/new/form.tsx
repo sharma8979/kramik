@@ -128,7 +128,7 @@ export function NewCase({ showDevInbox }: { showDevInbox: boolean }) {
   const params = useSearchParams();
   return (
     <>
-      <h1 className="mb-6 text-3xl font-medium tracking-tight">{t('supportWrite')}</h1>
+      <h1 className="mb-6 title">{t('supportWrite')}</h1>
       <PartyGate next={`/support/new?${params}`} showDevInbox={showDevInbox}>
         <Form />
       </PartyGate>

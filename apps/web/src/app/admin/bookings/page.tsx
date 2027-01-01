@@ -114,7 +114,7 @@ export default function AdminBookingsPage() {
       ) : !items.length ? (
         <p className="text-muted-strong">{t('nothingFound')}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {items.map((b) => (
             <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
               <div className="mr-auto min-w-0">

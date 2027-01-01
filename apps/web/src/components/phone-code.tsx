@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { api, ApiError } from '@/lib/api';
 import { useT } from './providers';
-import { Alert, Button, Field } from './ui';
+import { Alert, Button, cn, Field } from './ui';
 
 const schema = z.object({ phone: indianMobile });
 
@@ -23,8 +23,9 @@ export function PhoneCode({
   showDevInbox,
   onCode,
 }: {
-  purpose: 'LOGIN' | 'GUEST';
-  title: string;
+  purpose: 'LOGIN' | 'GUEST' | 'CHANGE_PHONE' | 'RECOVER';
+  /** Left out where a dialog already has a name. */
+  title?: string;
   body: string;
   heading?: 'h1' | 'h2';
   showDevInbox: boolean;
@@ -74,13 +75,13 @@ export function PhoneCode({
     e.preventDefault();
     void run(() => onCode({ challengeId: challenge!.challengeId, code }));
   };
-  const title1 = Heading === 'h1' ? 'text-3xl font-medium tracking-tight' : 'text-xl font-medium';
+  const title1 = Heading === 'h1' ? 'title' : 'heading';
 
   return !challenge ? (
     <form noValidate className="space-y-5" onSubmit={form.handleSubmit((v) => request(v.phone))}>
       <div>
-        <Heading className={title1}>{title}</Heading>
-        <p className="mt-2 text-muted-strong">{body}</p>
+        {title && <Heading className={title1}>{title}</Heading>}
+        <p className={cn('text-muted-strong', title && 'mt-2')}>{body}</p>
       </div>
       <Field
         label={t('mobile')}
@@ -99,13 +100,13 @@ export function PhoneCode({
   ) : (
     <form noValidate className="space-y-5" onSubmit={verify}>
       <div>
-        <Heading className={title1}>{t('codeTitle')}</Heading>
-        <p className="mt-2 text-muted-strong">
+        {title && <Heading className={title1}>{t('codeTitle')}</Heading>}
+        <p className={cn('text-muted-strong', title && 'mt-2')}>
           {t('codeSent')} <span className="whitespace-nowrap text-ink">{phone}</span>
         </p>
       </div>
       {inbox.data && (
-        <p className="rounded-lg bg-warn-soft px-3.5 py-3 text-sm text-warn-ink">
+        <p className="rounded-xl bg-warn-soft px-3.5 py-3 text-sm text-warn-ink">
           {t('devInbox')} <strong data-testid="dev-code">{inbox.data.code}</strong>
         </p>
       )}

@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui';
 
 export default function QueuePage() {
   return (
-    <BranchFrame>
+    <BranchFrame bare>
       {(b) => (
         <Suspense fallback={<Skeleton rows={5} />}>
           <Queue branchId={b.id} />

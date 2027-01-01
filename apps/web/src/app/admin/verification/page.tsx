@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { StatusBadge } from '@/components/provider/common';
 import { useT } from '@/components/providers';
-import { Button, Failure, Select, Skeleton } from '@/components/ui';
+import { Button, Failure, PageHead, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { dateTime } from '@/lib/format';
 
@@ -26,8 +26,7 @@ export default function VerificationPage() {
   const rows = q.data?.pages.flatMap((p) => p.items);
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-3xl font-medium tracking-tight">{t('verification')}</h1>
+      <PageHead title={t('verification')}>
         <div className="w-52">
           <Select label={t('status')} value={status} onChange={(e) => setStatus(e.target.value)}>
             {VERIFICATION_STATUSES.filter((s) => s !== 'SUSPENDED').map((s) => (
@@ -37,7 +36,7 @@ export default function VerificationPage() {
             ))}
           </Select>
         </div>
-      </div>
+      </PageHead>
       {q.isError && !rows ? (
         <Failure error={q.error} retry={() => void q.refetch()} />
       ) : !rows ? (
@@ -45,7 +44,7 @@ export default function VerificationPage() {
       ) : !rows.length ? (
         <p className="text-muted-strong">{t('queueEmpty')}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {rows.map((c) => (
             <li key={c.id}>
               <Link

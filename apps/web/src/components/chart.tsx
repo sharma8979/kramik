@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useT } from './providers';
-import { cn } from './ui';
+import { card, cn } from './ui';
 
 export interface Bar {
   key: string;
@@ -39,7 +39,7 @@ export function Columns({ title, unit, bars }: { title: string; unit: string; ba
   const shown = at === null ? undefined : bars[at];
   if (!max)
     return (
-      <figure>
+      <figure className={cn(card, 'min-w-0 p-5 sm:p-6')}>
         <figcaption className="font-medium">{title}</figcaption>
         <p className="mt-2 text-muted-strong">{t('nothingYet')}</p>
       </figure>
@@ -52,7 +52,7 @@ export function Columns({ title, unit, bars }: { title: string; unit: string; ba
     plot.current?.querySelectorAll('button')[to]?.focus();
   };
   return (
-    <figure className="min-w-0">
+    <figure className={cn(card, 'min-w-0 p-5 sm:p-6')}>
       <figcaption className="font-medium">
         {title} <span className="text-sm font-normal text-muted-strong">({unit})</span>
       </figcaption>
@@ -159,14 +159,21 @@ export function Columns({ title, unit, bars }: { title: string; unit: string; ba
   );
 }
 
+const TILE = { warn: 'text-warn-ink', brand: 'text-brand-dark', ok: 'text-ok-ink' };
 /** A few headline numbers in one row. */
-export function Tiles({ items }: { items: { label: string; value: string | number; note?: string }[] }) {
+export function Tiles({
+  items,
+}: {
+  items: { label: string; value: string | number; note?: string; tone?: keyof typeof TILE }[];
+}) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-6 border-y border-line py-6 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {items.map((i) => (
-        <div key={i.label} className="flex flex-col">
+        <div key={i.label} className="flex min-w-0 flex-col rounded-xl border border-line bg-white p-4">
           <dt className="text-sm text-muted-strong">{i.label}</dt>
-          <dd className="text-3xl font-medium tracking-tight">{i.value}</dd>
+          <dd className={cn('figures pt-1 text-xl break-words sm:text-2xl', i.tone && TILE[i.tone])}>
+            {i.value}
+          </dd>
           {i.note && <dd className="text-sm text-muted-strong tabular-nums">{i.note}</dd>}
         </div>
       ))}

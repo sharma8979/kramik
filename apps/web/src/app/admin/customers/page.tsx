@@ -45,7 +45,7 @@ export default function CustomersPage() {
       ) : !items.length ? (
         <p className="text-muted-strong">{t('nothingFound')}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {items.map((u) => {
             const name = u.name ?? t('noName');
             const action = u.status === 'SUSPENDED' ? 'restore' : 'suspend';

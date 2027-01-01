@@ -17,7 +17,7 @@ function Switches() {
     <Load<FlagsView> path="/admin/flags" queryKey={['admin-flags']}>
       {(f) => (
         <div className="space-y-6">
-          <ul className="divide-y divide-line border-y border-line">
+          <ul className="rows">
             {f.features.map((x) => (
               <li key={x.key} className="space-y-4 py-4">
                 <div className="flex flex-wrap items-center gap-4">
@@ -81,7 +81,7 @@ function Staff() {
     <div className="space-y-6">
       <Load<PlatformStaffRow[]> path="/admin/staff" queryKey={['admin-staff']}>
         {(rows) => (
-          <ul className="divide-y divide-line border-y border-line">
+          <ul className="rows">
             {rows.map((m) => {
               const name = m.name ?? t('noName');
               return (
@@ -190,7 +190,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageTitle>{t('platformSettings')}</PageTitle>
-      <div className="space-y-10">
+      <div className="space-y-6">
         <Section id="switches" title={t('switches')}>
           <Switches />
         </Section>

@@ -17,7 +17,7 @@ export function TimeSavedNote() {
   if (!s?.visits || !s.minutes) return null;
   return (
     <Section id="time-saved" title={t('timeSaved')}>
-      <p className="text-3xl font-medium tracking-tight tabular-nums">
+      <p className="figures text-3xl">
         {s.minutes < 60
           ? t('minutes', { n: s.minutes })
           : t('hoursNumber', { n: (s.minutes / 60).toFixed(1) })}

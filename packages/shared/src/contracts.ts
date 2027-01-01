@@ -12,8 +12,8 @@ export const uuid = z.uuid();
 
 export const otpRequestInput = z.object({
   phone: indianMobile,
-  /** A GUEST code can only open a guest session, never an account. */
-  purpose: z.enum(['LOGIN', 'GUEST']).default('LOGIN'),
+  /** A code works only for what it was asked for: a GUEST code can open a guest session, never an account. */
+  purpose: z.enum(['LOGIN', 'GUEST', 'CHANGE_PHONE', 'RECOVER']).default('LOGIN'),
 });
 export const otpRequestOutput = z.object({
   challengeId: uuid,
@@ -24,6 +24,24 @@ export const otpVerifyInput = z.object({
   challengeId: uuid,
   code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
 });
+/** The code for the new number, together with the recovery code written down earlier. */
+export const recoverInput = otpVerifyInput.extend({
+  recoveryCode: z
+    .string()
+    .max(60)
+    // People write 0 for O and 1 for I, and leave out the lines between the groups.
+    .transform((v) =>
+      v
+        .toUpperCase()
+        .replace(/O/g, '0')
+        .replace(/[IL]/g, '1')
+        .replace(/[^0-9A-Z]/g, ''),
+    )
+    .pipe(z.string().length(20, 'Enter all 20 letters and digits of the recovery code')),
+});
+export const recoveryView = z.object({ madeAt: z.iso.datetime().nullable() });
+/** Shown once. Kramik keeps only its digest. */
+export const recoveryCode = z.object({ code: z.string() });
 export const updateMeInput = z
   .object({
     name: z.string().trim().min(1).max(80).nullable(),
@@ -79,6 +97,7 @@ export const providerBranchView = z.object({
 });
 
 export type OtpRequestOutput = z.infer<typeof otpRequestOutput>;
+export type RecoveryView = z.infer<typeof recoveryView>;
 export type Me = z.infer<typeof meOutput>;
 export type SessionView = z.infer<typeof sessionView>;
 export type CategoryView = z.infer<typeof categoryView>;

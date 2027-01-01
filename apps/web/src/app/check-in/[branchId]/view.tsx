@@ -30,7 +30,7 @@ function Here({ branchId, code }: { branchId: string; code: string }) {
     return (
       <div role="status">
         <CircleCheck aria-hidden className="mb-3 size-10 text-ok-ink" />
-        <h2 className="text-2xl font-medium tracking-tight">{t('checkInDone')}</h2>
+        <h2 className="title">{t('checkInDone')}</h2>
         <p className="mt-1 mb-6 text-lg">{t('checkInDoneBody')}</p>
         <Link href={`/bookings/${done.id}`} className={buttonClass()}>
           {t('followTurn')}
@@ -51,7 +51,7 @@ function Here({ branchId, code }: { branchId: string; code: string }) {
           </Link>
         </>
       )}
-      {mine.length > 1 && <h2 className="text-xl font-medium">{t('checkInWhich')}</h2>}
+      {mine.length > 1 && <h2 className="heading">{t('checkInWhich')}</h2>}
       <ul className="divide-y divide-line">
         {mine.map((b) => (
           <li key={b.id} className="pb-5">
@@ -82,7 +82,7 @@ export function CheckInPage({ showDevInbox }: { showDevInbox: boolean }) {
   const { t } = useT();
   return (
     <div className="mx-auto max-w-xl px-4 py-8 sm:px-6 md:py-12">
-      <h1 className="mb-6 text-3xl font-medium tracking-tight">{t('checkInTitle')}</h1>
+      <h1 className="mb-6 title">{t('checkInTitle')}</h1>
       <Suspense fallback={<Skeleton />}>
         <Inner showDevInbox={showDevInbox} />
       </Suspense>

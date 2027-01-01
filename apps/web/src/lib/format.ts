@@ -72,8 +72,11 @@ export const countdown = (ms: number) => {
 };
 export const directionsUrl = (lat: number, lng: number) =>
   `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+/** Hours after midnight are stored past 24:00 and shown as on a clock: 26:00 is 02:00. */
+export const clockOf = (time: string) =>
+  time > '24:00' ? `${String(Number(time.slice(0, 2)) - 24).padStart(2, '0')}${time.slice(2)}` : time;
 export const hoursText = (w: readonly (readonly [string, string])[]) =>
-  w.map(([a, b]) => `${a}–${b}`).join(', ');
+  w.map(([a, b]) => `${a}–${clockOf(b)}`).join(', ');
 /** "Chrome on Windows" is recognisable; the raw browser string is not. */
 export function deviceName(ua: string | null): { browser: string; os: string } | null {
   if (!ua) return null;

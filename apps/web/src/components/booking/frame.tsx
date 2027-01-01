@@ -24,7 +24,7 @@ export function BookingProblem({ q }: { q: UseQueryResult<unknown> }) {
   if (status === 404)
     return (
       <>
-        <h1 className="mb-6 text-3xl font-medium">{t('notFound')}</h1>
+        <h1 className="mb-6 title">{t('notFound')}</h1>
         <Link href="/bookings" className={buttonClass()}>
           {t('seeBookings')}
         </Link>

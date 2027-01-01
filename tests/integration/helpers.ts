@@ -34,8 +34,8 @@ export class Client {
   del = (p: string) => this.send('delete', p);
   upload = (p: string, fields: Record<string, string>, file: Buffer, name = 'file.pdf') =>
     this.send('post', p).field(fields).attach('file', file, name);
-  async challenge(phone: string, redis: Redis) {
-    const res = await this.post('/auth/otp/request', { phone });
+  async challenge(phone: string, redis: Redis, purpose = 'LOGIN') {
+    const res = await this.post('/auth/otp/request', { phone, purpose });
     if (res.status !== 200) throw new Error(`otp request ${res.status} ${res.text}`);
     return {
       id: (res.body as { data: { challengeId: string } }).data.challengeId,

@@ -67,7 +67,7 @@ export const reportView = z.object({
   days: z.array(
     z.object({ date: z.iso.date(), completed: count, cancelled: count, noShow: count, open: count }),
   ),
-  /** Visits that began in each hour of the day. */
+  /** Visits that began in each hour of the working day. After midnight the hours count on: 25 is 1 am. */
   hours: z.array(z.object({ hour: count, visits: count })),
   weekdays: z.array(z.object({ day: count, visits: count })),
   services: z.array(

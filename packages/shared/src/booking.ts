@@ -204,6 +204,8 @@ export const trackView = z.object({
   scheduledStart: when.nullable(),
   /** Null when there is nothing reliable to show. */
   eta: etaView.nullable(),
+  /** Tokens being served or called now, as on the screen in the shop. Empty once this turn no longer waits. */
+  serving: z.array(z.number().int()),
   confidence: etaConfidence,
   asOf: when.nullable(),
   availability: branchAvailability,
@@ -470,7 +472,9 @@ export const calendarView = z.object({
   now: when,
   branchId: uuid,
   timezone: z.string(),
+  /** The shop's working day. It lasts until `dayEndsMin` minutes after midnight. */
   today: z.iso.date(),
+  dayEndsMin: z.number().int(),
   from: z.iso.date(),
   days: z.number().int(),
   resources: z.array(z.object({ id: uuid, name: z.string(), type: resourceType, status: recordStatus })),

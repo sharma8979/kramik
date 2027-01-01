@@ -26,6 +26,7 @@ export * from './reviews';
 export * from './cases';
 export * from './reports';
 export * from './privacy';
+export * from './recovery';
 export * from './signals';
 export * from './totp';
 export * from './scan';

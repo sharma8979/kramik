@@ -42,15 +42,15 @@ function List() {
         m.permissions.includes('branch.settings'),
     );
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {!mine.data.length && !staffed.length && (
         <p className="text-lg text-muted-strong">{t('noBusinesses')}</p>
       )}
-      <ul className="divide-y divide-line border-y border-line empty:hidden">
+      <ul className="rows">
         {mine.data.map((b) => (
           <li key={b.id} className="flex flex-wrap items-center gap-3 py-5">
             <div className="mr-auto min-w-0">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-[17px] font-medium">
                 {b.name} <StatusBadge status={b.status} />
               </h2>
               <p className="text-muted-strong">
@@ -73,7 +73,7 @@ function List() {
         {staffed.map((b) => (
           <li key={b.id} className="flex flex-wrap items-center gap-3 py-5">
             <div className="mr-auto min-w-0">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-[17px] font-medium">
                 {b.businessName} <StatusBadge status={b.verificationStatus} />
               </h2>
               <p className="text-muted-strong">
@@ -102,8 +102,8 @@ function List() {
 export default function ProviderPage() {
   const { t } = useT();
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14">
-      <h1 className="mb-8 text-3xl font-medium tracking-tight">{t('yourBusinesses')}</h1>
+    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 md:py-14">
+      <h1 className="mb-8 title">{t('yourBusinesses')}</h1>
       <Gate next="/provider">
         <List />
       </Gate>

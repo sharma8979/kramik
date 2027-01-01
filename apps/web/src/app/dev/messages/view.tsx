@@ -21,14 +21,14 @@ export function DevMessages() {
   });
   return (
     <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 md:py-12">
-      <h1 className="text-3xl font-medium tracking-tight">{t('devMessages')}</h1>
+      <h1 className="title">{t('devMessages')}</h1>
       <p className="mt-2 mb-6 text-warn-ink">{t('devMessagesBody')}</p>
       {q.isError ? (
         <Failure error={q.error} retry={() => void q.refetch()} />
       ) : !q.data ? (
         <Skeleton />
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {q.data.map((m) => (
             <li key={`${m.at}${m.title}`} className="py-4">
               <p className="flex flex-wrap items-center gap-2 text-sm text-muted-strong tabular-nums">

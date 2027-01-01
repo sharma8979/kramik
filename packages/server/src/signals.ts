@@ -41,7 +41,7 @@ export async function pulseOf(db: Db, staleSeconds: number): Promise<Pulse> {
           OR last_queue_heartbeat < now() - make_interval(secs => ${staleSeconds}::int))::int stale
       FROM branches br WHERE active AND availability <> 'TEMPORARILY_CLOSED' AND EXISTS (SELECT 1 FROM queue_entries e
         JOIN bookings b ON b.id = e.booking_id WHERE e.branch_id = br.id AND b.status IN ('WAITING','CALLED','IN_SERVICE')
-          AND e.queue_date = (now() AT TIME ZONE br.timezone)::date)) q`;
+          AND e.queue_date = business_day(now(), br.timezone, br.day_ends_min))) q`;
   return p;
 }
 /** What needs a person. Every number is counted now, from the records themselves. */

@@ -18,6 +18,7 @@ import {
   book,
   code,
   data,
+  everyDay,
   fixedBody,
   holdBody,
   makeShop,
@@ -79,6 +80,28 @@ describe('one queue for everyone', () => {
       [3, 'QR', 'Asha K.', false],
     ]);
     expect(JSON.stringify(view)).not.toContain('+91');
+  });
+
+  it('tells people who wait which tokens are being served, and nothing else about them', async () => {
+    const { shop, staff } = await open({ staff: [['cut'], ['cut']] });
+    const [a, b, c] = await customers(3);
+    const [x, y, z] = [
+      await book(a!, holdBody(shop)),
+      await book(b!, holdBody(shop)),
+      await book(c!, holdBody(shop)),
+    ];
+    expect(z.track.serving).toEqual([]);
+    data(await act(staff, x.id, 'call'));
+    data(await act(staff, y.id, 'call'));
+    // The newest call first.
+    expect((await track(c!, z.id)).serving).toEqual([2, 1]);
+    // Someone who has been called no longer needs it, and an old number would mislead.
+    expect((await track(a!, x.id)).serving).toEqual([]);
+    await db.branch.update({
+      where: { id: shop.branchId },
+      data: { lastQueueHeartbeat: new Date(Date.now() - 3600_000) },
+    });
+    expect((await track(c!, z.id)).serving).toEqual([]);
   });
 
   it('numbers simultaneous arrivals without gaps or repeats', async () => {
@@ -357,6 +380,44 @@ describe('estimates', () => {
     data(await person(shop.staff[1]!.id, { status: 'ACTIVE' }));
     expect(await start()).toBe(20); // both with the second professional while the first is away
   });
+
+  it('pauses one person from the queue page: nobody new, and nobody is lost', async () => {
+    const { shop, staff } = await open({ staff: [['cut'], ['cut']] });
+    const first = shop.staff[0]!;
+    const [waiting, newcomer] = await customers(2);
+    const mine = await book(waiting!, holdBody(shop, { staffId: first.id }));
+    const pause = (paused: boolean, who = staff) =>
+      who.post(`/provider/resources/${first.resourceId}/admissions`, { paused });
+    data(await pause(true));
+    data(await pause(true)); // Twice is the same as once.
+    expect((await track(waiting!, mine.id)).status).toBe('WAITING');
+    const refused = await newcomer!.post('/booking-holds', holdBody(shop, { staffId: first.id }));
+    expect([refused.status, code(refused)]).toEqual([409, 'SLOT_TAKEN']);
+    const other = await book(newcomer!, holdBody(shop));
+    expect((await board(staff, shop)).entries.find((e) => e.bookingId === other.id)?.resources).toEqual([
+      'Pro 2',
+    ]);
+    await pause(false, newcomer!).expect(404);
+    data(await pause(false));
+    expect((await board(staff, shop)).resources.map((r) => r.status)).toEqual(['ACTIVE', 'ACTIVE']);
+    expect(
+      await db.auditEvent.count({
+        where: { targetId: first.resourceId, action: { startsWith: 'resource.' } },
+      }),
+    ).toBe(2);
+  });
+
+  it('pauses one service: it cannot be booked, and who has it keeps it', async () => {
+    const { shop, staff } = await open();
+    const [before, after] = await customers(2);
+    const kept = await book(before!, holdBody(shop));
+    data(await staff.patch(`/provider/services/${shop.services.cut}`, { status: 'PAUSED' }));
+    const refused = await after!.post('/booking-holds', holdBody(shop));
+    expect([refused.status, code(refused)]).toEqual([409, 'SLOT_TAKEN']);
+    expect((await track(before!, kept.id)).status).toBe('WAITING');
+    data(await staff.patch(`/provider/services/${shop.services.cut}`, { status: 'ACTIVE' }));
+    await book(after!, holdBody(shop));
+  });
 });
 
 describe('who may do what', () => {
@@ -461,8 +522,7 @@ describe('who may do what', () => {
       ['Mr R.', slotIn(1440 + 180), false],
     ]);
     // Opening hours cannot be cut from under an accepted appointment.
-    const hours = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, []]));
-    expect(code(await staff.patch(`/provider/branches/${shop.branchId}`, { openingRules: hours }))).toBe(
+    expect(code(await staff.patch(`/provider/branches/${shop.branchId}`, { openingRules: everyDay() }))).toBe(
       'CONFLICT',
     );
   });

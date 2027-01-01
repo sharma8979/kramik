@@ -55,10 +55,10 @@ function arrivalCodeValid(c: PinConfig, branchId: string, now: Date, code: strin
   );
 }
 
-/** The booking's own day, by the shop's clock. */
+/** The booking's own working day, by the shop's clock. */
 export async function isToday(tx: Tx, bookingId: string) {
   const [r] = await tx.$queryRaw<{ ok: boolean }[]>`
-    SELECT q.queue_date = (clock_timestamp() AT TIME ZONE br.timezone)::date ok
+    SELECT q.queue_date = business_day(clock_timestamp(), br.timezone, br.day_ends_min) ok
     FROM queue_entries q JOIN branches br ON br.id = q.branch_id WHERE q.booking_id = ${bookingId}::uuid`;
   return !!r?.ok;
 }

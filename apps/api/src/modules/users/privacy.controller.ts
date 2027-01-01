@@ -1,21 +1,11 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, StreamableFile } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import {
-  AppError,
-  audit,
-  erase,
-  exportOf,
-  FRESH_SIGN_IN_MS,
-  rateLimit,
-  timeSavedOf,
-  withTx,
-  type Db,
-  type Redis,
-} from '@kramik/server';
+import { audit, erase, exportOf, rateLimit, timeSavedOf, withTx, type Db, type Redis } from '@kramik/server';
 import { eraseInput, timeSaved, type TimeSaved } from '@kramik/shared';
 import { z } from 'zod';
 import { Contract, CurrentUser, TraceId, Zod, type Principal } from '../../common/http';
 import { DB, REDIS } from '../../common/tokens';
+import { AuthService } from '../auth/auth.service';
 
 /** What a person may do with their own data. */
 @ApiTags('me')
@@ -24,21 +14,13 @@ export class PrivacyController {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly auth: AuthService,
   ) {}
-  /** Handing out or deleting everything needs more than a phone someone left unlocked. */
-  private async fresh(p: Principal) {
-    const s = await this.db.authSession.findUniqueOrThrow({ where: { id: p.sessionId } });
-    if (s.createdAt.getTime() < Date.now() - FRESH_SIGN_IN_MS)
-      throw new AppError(
-        'SIGN_IN_AGAIN',
-        'For your safety, sign out and sign in again, then do this within 15 minutes',
-      );
-  }
   @Post('export')
   @HttpCode(200)
   async export(@CurrentUser() p: Principal, @TraceId() traceId: string) {
     await rateLimit(this.redis, `export:${p.userId}`, 5, 3600);
-    await this.fresh(p);
+    await this.auth.requireFresh(p);
     const data = await exportOf(this.db, p.userId);
     await withTx(this.db, async (tx) => {
       await tx.privacyRequest.create({ data: { userId: p.userId, type: 'EXPORT' } });
@@ -63,7 +45,7 @@ export class PrivacyController {
     @TraceId() traceId: string,
     @Body(new Zod(eraseInput)) _: z.output<typeof eraseInput>,
   ) {
-    await this.fresh(p);
+    await this.auth.requireFresh(p);
     await erase(this.db, p.userId, traceId);
   }
   @Get('time-saved')

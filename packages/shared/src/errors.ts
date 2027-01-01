@@ -19,6 +19,10 @@ export const ERROR_STATUS = {
   REFRESH_RACE: 409,
   EXPIRED: 410,
   OTP_INVALID: 401,
+  /** The recovery code does not open any account. */
+  RECOVERY_INVALID: 422,
+  /** The new number already has an account that somebody uses. */
+  NUMBER_IN_USE: 409,
   PIN_INVALID: 422,
   PIN_LOCKED: 429,
   RATE_LIMITED: 429,

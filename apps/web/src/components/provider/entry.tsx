@@ -11,7 +11,7 @@ import { useSave } from '@/lib/hooks';
 import type { Charged } from './charge';
 import { Finish, Priority, Start } from './serve';
 import { useT } from '../providers';
-import { Alert, Badge, Button, Check, Choice, Failure, Field, Modal, Select, Skeleton } from '../ui';
+import { Alert, Badge, Button, Check, Choice, cn, Failure, Field, Modal, Select, Skeleton } from '../ui';
 
 interface P {
   e: BoardEntry;
@@ -288,6 +288,10 @@ const TITLES = {
 } as const;
 const BODIES = { more: More, noShow: NoShow, start: Start, finish: Finish };
 
+/** One booking is a card on a small screen and a line of a table on a large one. */
+export const COLUMNS =
+  'grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-4 gap-y-2 xl:grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,1.7fr)_5.5rem_7.5rem_minmax(0,1.5fr)] xl:items-start';
+
 /** `first`: the large button at the top already calls this customer. */
 export function Entry({ e, board, now, first, onFinished }: Omit<P, 'onClose'> & { first: boolean }) {
   const { t, lang, err } = useT();
@@ -303,18 +307,16 @@ export function Entry({ e, board, now, first, onFinished }: Omit<P, 'onClose'> &
   const Body = open && BODIES[open];
   const label = (what: string) => `${what}: ${t('tokenNo', { n: e.token })}`;
   return (
-    <article className="flex flex-wrap items-start gap-x-5 gap-y-3 py-5">
-      <p className="w-14 shrink-0 text-4xl font-medium tracking-tight tabular-nums">
+    <article className={cn(COLUMNS, 'px-4 py-4 sm:px-5')}>
+      <p className="figures row-span-6 text-3xl font-medium xl:row-span-1 xl:text-xl">
         <span className="sr-only">{t('tokenLabel')} </span>
         {e.token}
       </p>
-      <div className="min-w-0 flex-1 basis-56">
-        <h3 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-medium">
-          {e.customer || t(`source_${e.source}`)}
-          <StatusOf status={e.status} />
-          {e.arrivedAt && e.status !== 'IN_SERVICE' && <Badge tone="ok">{t('hasArrived')}</Badge>}
-          {e.priority && <Badge tone="warn">{t('priorityBadge')}</Badge>}
-        </h3>
+      <div className="min-w-0">
+        <h3 className="font-medium break-words">{e.customer || t(`source_${e.source}`)}</h3>
+        {e.reference && <p className="figures text-sm text-muted-strong">{e.reference}</p>}
+      </div>
+      <div className="min-w-0">
         <p>
           {e.services.join(', ')}{' '}
           <span className="text-muted-strong">{t('minutes', { n: e.durationMin })}</span>
@@ -326,8 +328,6 @@ export function Entry({ e, board, now, first, onFinished }: Omit<P, 'onClose'> &
             e.startedAt && t('startedAt', { time: at(e.startedAt) }),
             e.startedAt && e.end && t('usuallyEnds', { time: at(e.end) }),
             e.resources.join(', '),
-            t(`source_${e.source}`),
-            e.reference,
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -350,6 +350,12 @@ export function Entry({ e, board, now, first, onFinished }: Omit<P, 'onClose'> &
           </div>
         )}
       </div>
+      <p className="text-sm text-muted-strong xl:text-[15px] xl:text-ink">{t(`source_${e.source}`)}</p>
+      <p className="flex flex-wrap gap-1.5">
+        <StatusOf status={e.status} />
+        {e.arrivedAt && e.status !== 'IN_SERVICE' && <Badge tone="indigo">{t('hasArrived')}</Badge>}
+        {e.priority && <Badge tone="bad">{t('priorityBadge')}</Badge>}
+      </p>
       {(board.canOperate || (e.canServe && (called || serving))) && (
         <div className="flex flex-wrap gap-2">
           {called && e.canServe && (

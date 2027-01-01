@@ -178,7 +178,7 @@ export function Services({ b }: { b: BranchSetupView }) {
     <div className="space-y-5">
       {!b.services.length && editing !== 'new' && <p className="text-muted-strong">{t('noServices')}</p>}
       {b.services.length > 0 && (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {b.services.map((s) => (
             <li key={s.id} className="py-4">
               {editing === s.id ? (

@@ -127,7 +127,7 @@ export class OperationsController {
           count(*) FILTER (WHERE verification_status = 'PENDING')::int pending,
           count(*) FILTER (WHERE verification_status = 'SUSPENDED')::int suspended,
           (SELECT count(DISTINCT e.branch_id)::int FROM queue_entries e JOIN bookings b ON b.id = e.booking_id JOIN branches br ON br.id = e.branch_id
-            WHERE b.status IN ('WAITING','CALLED','IN_SERVICE') AND e.queue_date = (now() AT TIME ZONE br.timezone)::date) "openQueues",
+            WHERE b.status IN ('WAITING','CALLED','IN_SERVICE') AND e.queue_date = business_day(now(), br.timezone, br.day_ends_min)) "openQueues",
           (SELECT count(*)::int FROM bookings WHERE status IN ('WAITING','CALLED')) "waitingNow",
           (SELECT count(*)::int FROM bookings WHERE status = 'IN_SERVICE') "inServiceNow"
         FROM businesses`,

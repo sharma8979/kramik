@@ -5,9 +5,10 @@ import { useParams } from 'next/navigation';
 import { BookingLinks } from '@/components/booking/actions';
 import { BookingProblem } from '@/components/booking/frame';
 import { PolicyNotes, QuoteTable } from '@/components/booking/quote';
+import { NightFact } from '@/components/booking/track';
 import { useBooking } from '@/components/booking/use-booking';
 import { useT } from '@/components/providers';
-import { Badge, buttonClass } from '@/components/ui';
+import { Badge, buttonClass, card, cn } from '@/components/ui';
 import { clock, clockRange, dayAndTime } from '@/lib/format';
 
 export default function ConfirmationPage() {
@@ -24,10 +25,12 @@ export default function ConfirmationPage() {
   const { shop, quote, track } = b;
   const { eta } = track;
   return (
-    <div className="mx-auto max-w-2xl space-y-8 px-4 py-8 sm:px-6 md:py-12">
+    <div className="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:px-6 md:py-12">
       <header>
-        <CircleCheck aria-hidden className="mb-3 size-10 text-ok-ink" />
-        <h1 className="text-3xl font-medium tracking-tight">
+        <span className="mb-4 flex size-12 items-center justify-center rounded-full border border-ok/30 bg-ok-soft text-ok-ink">
+          <CircleCheck aria-hidden className="size-6" />
+        </span>
+        <h1 className="title">
           {t(
             track.mode === 'DROP_OFF'
               ? 'dropOffBooked'
@@ -44,32 +47,35 @@ export default function ConfirmationPage() {
           {shop.addressLine}, {shop.locality}, {shop.city}
         </p>
       </header>
-      <dl className="grid grid-cols-2 gap-5 rounded-2xl border border-line p-5 sm:p-7">
-        <div>
-          <dt className="text-sm text-muted-strong">{t(b.job ? 'jobNumber' : 'yourToken')}</dt>
-          <dd className="text-5xl font-medium tracking-tight tabular-nums">{track.token}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-strong">{t('reference')}</dt>
-          <dd className="text-lg font-medium break-words">{b.reference}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-strong">{t('whenLabel')}</dt>
-          <dd className="font-medium tabular-nums">
-            {track.scheduledStart
-              ? `${dayAndTime(track.scheduledStart, lang, shop.timezone, now, t)}${
-                  b.job && b.scheduledEnd ? ` – ${clock(b.scheduledEnd, lang, shop.timezone)}` : ''
-                }`
-              : eta
-                ? t('likely', { range: clockRange(eta.low, eta.high, lang, shop.timezone) })
-                : t('noEstimate')}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-strong">{t('withStaff')}</dt>
-          <dd className="font-medium">{quote.staffName ?? t('anyone')}</dd>
-        </div>
-      </dl>
+      <div className={cn(card, 'overflow-hidden')}>
+        <dl className="night grid grid-cols-2 gap-5 p-5 sm:p-7">
+          <NightFact big label={t(b.job ? 'jobNumber' : 'yourToken')}>
+            {track.token}
+          </NightFact>
+          <div>
+            <dt className="eyebrow text-night-text">{t('reference')}</dt>
+            <dd className="figures mt-3 text-lg break-words">{b.reference}</dd>
+          </div>
+        </dl>
+        <dl className="grid grid-cols-2 gap-5 p-5 sm:p-7">
+          <div>
+            <dt className="text-sm text-muted-strong">{t('whenLabel')}</dt>
+            <dd className="font-medium tabular-nums">
+              {track.scheduledStart
+                ? `${dayAndTime(track.scheduledStart, lang, shop.timezone, now, t)}${
+                    b.job && b.scheduledEnd ? ` – ${clock(b.scheduledEnd, lang, shop.timezone)}` : ''
+                  }`
+                : eta
+                  ? t('likely', { range: clockRange(eta.low, eta.high, lang, shop.timezone) })
+                  : t('noEstimate')}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-strong">{t('withStaff')}</dt>
+            <dd className="font-medium">{quote.staffName ?? t('anyone')}</dd>
+          </div>
+        </dl>
+      </div>
       <div>
         <Link href={`/bookings/${b.id}`} className={buttonClass('primary', 'w-full sm:w-auto')}>
           {t('followTurn')}
@@ -79,7 +85,7 @@ export default function ConfirmationPage() {
         </p>
       </div>
       <BookingLinks b={b} now={now} />
-      <section aria-label={t('summary')} className="space-y-4">
+      <section aria-label={t('summary')} className={cn(card, 'space-y-4 p-5 sm:p-6')}>
         <QuoteTable quote={quote} />
         <PolicyNotes
           policy={b.policy}

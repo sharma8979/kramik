@@ -124,7 +124,7 @@ export default function AdminCasePage() {
             <ArrowLeft aria-hidden className="size-4" /> {t('cases')}
           </Link>
           <header className="space-y-3">
-            <h1 className="text-3xl font-medium tracking-tight">{t(`caseAbout_${c.category}`)}</h1>
+            <h1 className="title">{t(`caseAbout_${c.category}`)}</h1>
             <p className="flex flex-wrap items-center gap-3">
               <CaseStatus status={c.status} side="staff" />
               <span className="text-muted-strong">

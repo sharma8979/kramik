@@ -17,7 +17,7 @@ export function StarSummary({ s }: { s: ReviewSummary }) {
   return (
     <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
       <p>
-        <span className="block text-4xl font-medium tracking-tight">{s.average?.toFixed(1)}</span>
+        <span className="figures block text-4xl">{s.average?.toFixed(1)}</span>
         <span className="text-muted-strong">{t('reviewsCount', { n: s.count })}</span>
       </p>
       <dl className="min-w-56 flex-1 space-y-1.5 text-sm">
@@ -111,7 +111,7 @@ export function PublicReviews({ id }: { id: string }) {
     <div className="space-y-6">
       <StarSummary s={summary} />
       <p className="text-sm text-muted-strong">{t('reviewsRule')}</p>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="rows">
         {items.map((r) => (
           <li key={r.id} className="py-5">
             <ReviewBody r={r}>

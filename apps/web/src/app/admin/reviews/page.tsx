@@ -90,7 +90,7 @@ export default function AdminReviewsPage() {
       ) : !items.length ? (
         <p className="text-muted-strong">{t('nothingFound')}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {items.map((r) => (
             <li key={r.id} className="space-y-4 py-5">
               <p className="flex flex-wrap items-center gap-3 font-medium">

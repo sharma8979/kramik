@@ -156,7 +156,7 @@ function TimeOff({ b }: { b: BranchSetupView }) {
       {!b.exceptions.length ? (
         <p className="text-muted-strong">{t('noTimeOff')}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {b.exceptions.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center gap-3 py-3">
               <p className="mr-auto min-w-0">
@@ -249,10 +249,10 @@ export function Team({ b }: { b: BranchSetupView }) {
   const { save, busy, error } = useSetupSave(b.id);
   const close = () => setOpen(null);
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <div className="space-y-5">
         {!b.resources.length && <p className="text-muted-strong">{t('noTeam')}</p>}
-        <ul className="divide-y divide-line border-y border-line empty:hidden">
+        <ul className="rows">
           {b.resources.map((r) => {
             const paused = r.status === 'PAUSED';
             const named = (k: Key) => ({ 'aria-label': `${t(k)}: ${r.name}`, children: t(k) });

@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { useParty, useSave } from '@/lib/hooks';
 import { PhoneCode } from '../phone-code';
 import { useT } from '../providers';
-import { Alert, Button, buttonClass, cn, Failure, SignInPrompt, Skeleton } from '../ui';
+import { Alert, Button, buttonClass, card, cn, Failure, SignInPrompt, Skeleton } from '../ui';
 import { BookingRow } from './list-item';
 
 function Items({ scope }: { scope: 'active' | 'past' }) {
@@ -24,7 +24,7 @@ function Items({ scope }: { scope: 'active' | 'past' }) {
   if (!items) return <Skeleton />;
   if (!items.length)
     return (
-      <div className="rounded-2xl border border-line p-6">
+      <div className={cn(card, 'p-6')}>
         <p className="mb-4 text-lg">{t(scope === 'active' ? 'noActive' : 'noPast')}</p>
         <Link href="/explore" className={buttonClass()}>
           {t('findPlace')}
@@ -34,7 +34,7 @@ function Items({ scope }: { scope: 'active' | 'past' }) {
   return (
     <>
       <h2 className="sr-only">{t(scope)}</h2>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="space-y-4">
         {items.map((b) => (
           <li key={b.id}>
             <BookingRow b={b} now={q.dataUpdatedAt} />
@@ -84,7 +84,7 @@ export function BookingList({ showDevInbox }: { showDevInbox: boolean }) {
   const scope = useSearchParams().get('scope') === 'past' ? 'past' : 'active';
   return (
     <>
-      <h1 className="mb-6 text-3xl font-medium tracking-tight">{t('bookings')}</h1>
+      <h1 className="title mb-6">{t('myBookings')}</h1>
       {party.error ? (
         <Failure error={party.error} retry={party.refetch} />
       ) : !party.ready ? (
@@ -111,15 +111,18 @@ export function BookingList({ showDevInbox }: { showDevInbox: boolean }) {
           {party.guest && (
             <p className="mb-4 text-muted-strong">{t('guestShown', { phone: party.guest.phoneMasked })}</p>
           )}
-          <nav aria-label={t('bookings')} className="mb-4 flex gap-1">
+          <nav
+            aria-label={t('bookings')}
+            className="mb-5 inline-flex gap-1 rounded-xl border border-line bg-surface p-1"
+          >
             {(['active', 'past'] as const).map((s) => (
               <Link
                 key={s}
                 href={s === 'active' ? '/bookings' : '/bookings?scope=past'}
                 aria-current={s === scope ? 'page' : undefined}
                 className={cn(
-                  buttonClass('ghost', 'px-4'),
-                  s === scope && 'bg-brand-soft font-medium text-brand-dark',
+                  buttonClass('ghost', 'rounded-lg px-4'),
+                  s === scope && 'bg-ink text-white hover:bg-ink hover:text-white',
                 )}
               >
                 {t(s)}

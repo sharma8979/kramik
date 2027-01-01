@@ -10,7 +10,7 @@ import { strings } from '@/lib/strings';
 function Screen({ branchId }: { branchId: string }) {
   const { can } = useBranch(branchId);
   return can('branch.settings') ? (
-    <div className="mt-12 print:hidden">
+    <div className="mt-6 print:hidden">
       <ScreenLink branchId={branchId} />
     </div>
   ) : null;
@@ -33,9 +33,9 @@ export default function PosterPage() {
             {/* Always in both languages: customers read it, not the person printing it. */}
             <section
               aria-label={t('poster')}
-              className="mx-auto max-w-md rounded-2xl border border-line p-8 text-center print:max-w-none print:border-0"
+              className="mx-auto max-w-md rounded-2xl border border-line bg-white p-8 text-center print:max-w-none print:border-0"
             >
-              <p className="text-3xl font-medium tracking-tight">{b.businessName}</p>
+              <p className="title">{b.businessName}</p>
               <p className="mt-1 text-muted-strong">
                 {b.name}, {b.locality}
               </p>

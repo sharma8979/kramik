@@ -40,8 +40,8 @@ export default function HealthPage() {
       <PageTitle note={t('healthNote')}>{t('health')}</PageTitle>
       <Load<HealthView> path="/admin/health" queryKey={['admin-health']} every={15_000}>
         {(h) => (
-          <div className="space-y-10">
-            <ul className="divide-y divide-line border-y border-line">
+          <div className="space-y-6">
+            <ul className="rows">
               {h.parts.map((p) => (
                 <Part key={p.key} p={p} />
               ))}
@@ -86,7 +86,7 @@ export default function HealthPage() {
             <Load<RiskSignal[]> path="/admin/risk" queryKey={['admin-risk']}>
               {(rows) =>
                 rows.length ? (
-                  <ul className="divide-y divide-line border-y border-line">
+                  <ul className="rows">
                     {rows.map((r) => (
                       <li key={`${r.kind}${r.businessId ?? r.customerId}`} className="py-3">
                         <span className="font-medium">{r.subject}</span>

@@ -4,6 +4,7 @@ import { DAYS } from '@kramik/shared/values';
 import { useQueryClient } from '@tanstack/react-query';
 import { LocateFixed } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { clockOf } from '@/lib/format';
 import { useSave } from '@/lib/hooks';
 import type { Key } from '@/lib/i18n';
 import { locate } from '@/lib/place';
@@ -23,11 +24,29 @@ export const StatusBadge = ({ status }: { status: string }) => {
   );
 };
 /** Page frame for signed-in areas: waits for the session, then asks for sign-in or shows the page. */
-export function Gate({ next, children }: { next: string; children: ReactNode }) {
+export function Gate({
+  next,
+  framed,
+  children,
+}: {
+  next: string;
+  /** What is inside fills the whole width and brings its own margins. */
+  framed?: boolean;
+  children: ReactNode;
+}) {
   const me = useMe();
-  if (me.isError) return <Failure error={me.error} retry={() => void me.refetch()} />;
-  if (me.data === null) return <SignInPrompt next={next} />;
-  return me.data ? children : <Skeleton />;
+  if (me.data) return children;
+  return (
+    <div className={framed ? 'mx-auto max-w-page px-4 py-8 sm:px-6 md:py-12' : undefined}>
+      {me.isError ? (
+        <Failure error={me.error} retry={() => void me.refetch()} />
+      ) : me.data === null ? (
+        <SignInPrompt next={next} />
+      ) : (
+        <Skeleton />
+      )}
+    </div>
+  );
 }
 /** Every setup write returns the whole refreshed branch, so the screen always shows what was stored. */
 export function useSetupSave(branchId: string, after?: () => void) {
@@ -157,21 +176,40 @@ export function BranchFields({
   );
 }
 
-/** Up to two periods a day. Midnight closing is shown as 00:00 and stored as 24:00. */
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+const timeOf = (min: number) =>
+  `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+/** A closing time at or before the opening time means the next day: 02:00 is stored as 26:00 and midnight as 24:00. */
+const closing = (from: string, to: string) =>
+  from && to ? timeOf((minutes(to) % 1440) + (minutes(to) % 1440 <= minutes(from) ? 1440 : 0)) : to;
+/** Two periods with an hour between them, or nothing if the day is too short for that. */
+const split = ([from, to]: [string, string]): [string, string][] | null => {
+  const [a, b] = [minutes(from), minutes(to)];
+  const pause = a < 780 && b > 840 ? 780 : Math.min(Math.floor((a + b) / 120) * 60, 1320);
+  return pause > a && pause + 60 < b
+    ? [
+        [from, timeOf(pause)],
+        [timeOf(pause + 60), to],
+      ]
+    : null;
+};
+
+/** Up to two periods a day. */
 export function HoursEditor({ value, onChange }: { value: WeeklyHours; onChange: (v: WeeklyHours) => void }) {
   const { t } = useT();
   const input = 'h-11 rounded-lg border border-control bg-white px-2 tabular-nums';
   return (
     <div>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="rows">
         {DAYS.map((d) => {
           const list = value[d] ?? [];
+          const halves = list.length === 1 ? split(list[0]!) : null;
           const day = t(`day_${d}`);
           const set = (i: number, end: 0 | 1, v: string) =>
             onChange({
               ...value,
               [d]: list.map((w, j) =>
-                j === i ? (end ? [w[0], v === '00:00' ? '24:00' : v] : [v, w[1]]) : w,
+                j === i ? (end ? [w[0], closing(w[0], v)] : [v, closing(v, w[1])]) : w,
               ),
             });
           return (
@@ -199,9 +237,10 @@ export function HoursEditor({ value, onChange }: { value: WeeklyHours; onChange:
                     required
                     className={input}
                     aria-label={t(i ? 'to_time2' : 'to_time', { day })}
-                    value={w[1] === '24:00' ? '00:00' : w[1]}
+                    value={w[1] === '24:00' ? '00:00' : clockOf(w[1])}
                     onChange={(e) => set(i, 1, e.target.value)}
                   />
+                  {w[1] > '24:00' && <span className="text-sm text-muted-strong">{t('theNextDay')}</span>}
                   {i > 0 && (
                     <Button
                       variant="ghost"
@@ -213,20 +252,8 @@ export function HoursEditor({ value, onChange }: { value: WeeklyHours; onChange:
                   )}
                 </span>
               ))}
-              {list.length === 1 && (
-                <Button
-                  variant="ghost"
-                  className="px-2"
-                  onClick={() =>
-                    onChange({
-                      ...value,
-                      [d]: [
-                        [list[0]![0], '13:00'],
-                        ['14:00', list[0]![1]],
-                      ],
-                    })
-                  }
-                >
+              {halves && (
+                <Button variant="ghost" className="px-2" onClick={() => onChange({ ...value, [d]: halves })}>
                   {t('addBreak')}
                 </Button>
               )}
@@ -241,6 +268,7 @@ export function HoursEditor({ value, onChange }: { value: WeeklyHours; onChange:
       >
         {t('copyAll')}
       </Button>
+      <p className="mt-2 text-sm text-muted-strong">{t('hoursNote')}</p>
     </div>
   );
 }

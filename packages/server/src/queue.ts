@@ -46,6 +46,8 @@ export interface BranchState {
   today: string;
   date: string;
   lastDate: string;
+  /** Minutes after midnight when the working day ends. More than 0 only for a shop that closes after midnight. */
+  dayEndsMin: number;
   dayStart: Date;
   dayEnd: Date;
 }
@@ -99,15 +101,16 @@ async function branchState(db: Db | Tx, branchId: string, at?: Date | string): P
   const [row] = await db.$queryRaw<BranchState[]>`
     WITH b AS (
       SELECT br.*, clock_timestamp() clock,
-        COALESCE(${date}::date, (COALESCE(${instant}::timestamptz, clock_timestamp()) AT TIME ZONE br.timezone)::date) AS local_day
+        COALESCE(${date}::date, business_day(COALESCE(${instant}::timestamptz, clock_timestamp()), br.timezone, br.day_ends_min)) AS local_day,
+        business_day(clock_timestamp(), br.timezone, br.day_ends_min) AS today
       FROM branches br WHERE br.id = ${branchId}::uuid)
     SELECT b.id, b.business_id "businessId", biz.name "businessName", b.name, biz.is_demo "isDemo", b.timezone,
       b.queue_version "queueVersion", b.last_queue_heartbeat heartbeat, b.admissions_paused "admissionsPaused",
       b.availability::text availability, (b.active AND biz.verification_status = 'VERIFIED') listed,
       c.status::text "categoryStatus", branch_modes(b.id) modes, p.id "policyId", p.rules, b.clock now,
-      (b.clock AT TIME ZONE b.timezone)::date::text today, b.local_day::text date,
-      ((b.clock AT TIME ZONE b.timezone)::date + ${HORIZON_DAYS}::int)::text "lastDate",
-      b.local_day::timestamp AT TIME ZONE b.timezone "dayStart", (b.local_day + 1)::timestamp AT TIME ZONE b.timezone "dayEnd"
+      b.today::text today, b.local_day::text date, b.day_ends_min "dayEndsMin",
+      (b.today + ${HORIZON_DAYS}::int)::text "lastDate",
+      day_start(b.local_day, b.timezone, b.day_ends_min) "dayStart", day_start(b.local_day + 1, b.timezone, b.day_ends_min) "dayEnd"
     FROM b JOIN businesses biz ON biz.id = b.business_id JOIN categories c ON c.id = biz.category_id
     JOIN policy_versions p ON p.id = effective_policy_id(b.id)`;
   if (!row) throw notFound('Branch');
@@ -141,7 +144,7 @@ const add = (
   };
 };
 
-/** Everything the planner needs for one branch and one local day, read once. `at` is a local date or an instant. */
+/** Everything the planner needs for one branch and one working day, read once. `at` is a day or an instant. */
 export async function loadBoard(
   db: Db | Tx,
   branchId: string,

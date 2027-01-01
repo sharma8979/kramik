@@ -17,8 +17,7 @@ const en = {
   estStart: 'Estimated start',
   estValue: '18–25 min',
   reminder: 'We remind you about 15 minutes before',
-  waiting: 'Waiting',
-  categories: 'Services',
+  categories: 'Service categories',
   categoriesBody: 'Salons and barbers open first. Other services open after their own checks.',
   openFirst: 'Opening first',
   later: 'Later',
@@ -89,8 +88,7 @@ const hi: Record<CoreKey, string> = {
   estStart: 'अनुमानित शुरुआत',
   estValue: '18–25 मिनट',
   reminder: 'लगभग 15 मिनट पहले हम याद दिलाएँगे',
-  waiting: 'प्रतीक्षा में',
-  categories: 'सेवाएँ',
+  categories: 'सेवा श्रेणियाँ',
   categoriesBody: 'सबसे पहले सैलून और नाई। बाकी सेवाएँ अपनी जाँच पूरी होने के बाद खुलेंगी।',
   openFirst: 'सबसे पहले',
   later: 'बाद में',
@@ -159,6 +157,8 @@ export const hindiErrors: Partial<Record<string, string>> = {
   SIGN_IN_AGAIN: 'सुरक्षा के लिए फिर से साइन इन करें।',
   PAYMENT_REQUIRED: 'बुकिंग पक्की करने के लिए पहले भुगतान करें।',
   OTP_INVALID: 'कोड गलत है या उसका समय निकल गया है।',
+  RECOVERY_INVALID: 'यह रिकवरी कोड सही नहीं है या पहले इस्तेमाल हो चुका है।',
+  NUMBER_IN_USE: 'इस नंबर का अपना Kramik खाता पहले से है। दूसरा नंबर चुनें, या सहायता को लिखें।',
   UNAVAILABLE: 'अभी सेवा उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।',
   INTERNAL: 'कुछ गड़बड़ हो गई। फिर कोशिश करें।',
   SLOT_UNAVAILABLE: 'यह समय अब खाली नहीं है। कृपया दूसरा चुनें।',
@@ -277,6 +277,8 @@ const hindiMessages: Partial<Record<string, string>> = {
     'इस समय के बाहर {n} बुकिंग रह जाएँगी। पहले उन्हें बदलें।',
   '{n} accepted booking(s) would fall outside this schedule. Move them first.':
     'इस समय-सारणी के बाहर {n} बुकिंग रह जाएँगी। पहले उन्हें बदलें।',
+  '{n} open booking(s) at night would move to another day. Finish or move them first.':
+    'रात की {n} खुली बुकिंग दूसरे दिन में चली जाएँगी। पहले उन्हें पूरा करें या उनका समय बदलें।',
   '{n} accepted booking falls in this time. Move or cancel first.':
     'इस समय में {n} बुकिंग है। पहले उसे बदलें या रद्द करें।',
   '{n} accepted bookings fall in this time. Move or cancel first.':
@@ -326,6 +328,8 @@ const hindiMessages: Partial<Record<string, string>> = {
   'Enter the 6-digit code': '6 अंकों का कोड डालें।',
   'Enter a valid 10-digit Indian mobile number': '10 अंकों का सही भारतीय मोबाइल नंबर डालें।',
   'Closing time must be after opening time': 'बंद होने का समय खुलने के बाद का होना चाहिए।',
+  'Close by 6 am the next day at the latest': 'ज़्यादा से ज़्यादा अगले दिन सुबह 6 बजे तक खुला रख सकते हैं।',
+  'One day opens before the night before has ended': 'एक दिन उससे पिछली रात खत्म होने से पहले खुल रहा है।',
   'Times must be in order and not overlap': 'समय क्रम में हों और एक-दूसरे पर न चढ़ें।',
   'The highest price must be more than the lowest': 'सबसे ऊँची कीमत सबसे कम से ज़्यादा होनी चाहिए।',
   'The usual time must be between the shortest and longest': 'आम समय सबसे कम और सबसे ज़्यादा के बीच होना चाहिए।',

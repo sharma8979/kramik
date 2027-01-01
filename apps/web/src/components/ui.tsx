@@ -10,12 +10,16 @@ import { useT } from './providers';
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c));
 const variants = {
   primary: 'bg-brand text-white hover:bg-brand-dark',
-  secondary: 'border border-control bg-white text-ink hover:bg-surface',
+  dark: 'bg-ink text-white hover:bg-slate-800',
+  secondary: 'border border-line bg-white text-ink hover:border-brand hover:bg-surface',
+  danger: 'border border-bad/35 bg-white text-bad-ink hover:bg-bad-soft',
+  /** On navy. */
+  night: 'text-night-text hover:bg-white/10 hover:text-white focus-visible:outline-white',
   ghost: 'text-muted-strong hover:bg-surface hover:text-ink',
 };
 export const buttonClass = (variant: keyof typeof variants = 'primary', className?: string) =>
   cn(
-    'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+    'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',
     variants[variant],
     className,
   );
@@ -63,7 +67,7 @@ export function Field({
       </label>
       <div
         className={cn(
-          'flex min-h-12 items-center rounded-lg border border-control bg-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand',
+          'flex min-h-12 items-center rounded-xl border border-control bg-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand',
           error && 'border-bad-ink',
         )}
       >
@@ -85,23 +89,41 @@ export function Field({
   );
 }
 const tones = {
-  ok: 'bg-ok-soft text-ok-ink',
-  warn: 'bg-warn-soft text-warn-ink',
-  neutral: 'bg-surface text-muted-strong',
-  brand: 'bg-brand-soft text-brand-dark',
+  ok: 'border-ok/30 bg-ok-soft text-ok-ink',
+  warn: 'border-warn/35 bg-warn-soft text-warn-ink',
+  bad: 'border-bad/25 bg-bad-soft text-bad-ink',
+  neutral: 'border-line bg-surface text-muted-strong',
+  brand: 'border-brand/20 bg-brand-soft text-brand-dark',
+  indigo: 'border-indigo-200 bg-indigo-50 text-indigo-700',
 };
-export const Badge = ({ tone = 'neutral', children }: { tone?: keyof typeof tones; children: ReactNode }) => (
+export type Tone = keyof typeof tones;
+export const Badge = ({
+  tone = 'neutral',
+  className,
+  children,
+}: {
+  tone?: Tone;
+  className?: string;
+  children: ReactNode;
+}) => (
   <span
     className={cn(
-      'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap',
+      'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs leading-5 font-medium whitespace-nowrap',
       tones[tone],
+      className,
     )}
   >
     {children}
   </span>
 );
+/** The white box with a thin border that most content sits in. */
+export const card = 'rounded-2xl border border-line bg-white';
+/** A dot that says something is live. Words always stand next to it. */
+export const LiveDot = ({ on = true }: { on?: boolean }) => (
+  <span aria-hidden className={cn('size-2 shrink-0 rounded-full', on ? 'animate-live bg-ok' : 'bg-warn')} />
+);
 export const Alert = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="flex items-start gap-2 rounded-lg bg-bad-soft px-3.5 py-3 text-sm text-bad-ink">
+  <p role="alert" className="flex items-start gap-2 rounded-xl bg-bad-soft px-3.5 py-3 text-sm text-bad-ink">
     <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
     <span>{children}</span>
   </p>
@@ -111,7 +133,7 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div role="status" aria-label={t('loading')} className="space-y-3">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="h-16 animate-pulse rounded-lg bg-surface" />
+        <div key={i} className="h-16 animate-pulse rounded-xl bg-surface" />
       ))}
     </div>
   );
@@ -132,7 +154,7 @@ export function NoAccess({ nothing }: { nothing?: boolean }) {
   const { t } = useT();
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-medium tracking-tight">{t(nothing ? 'adminNothing' : 'noAccess')}</h1>
+      <h1 className="title">{t(nothing ? 'adminNothing' : 'noAccess')}</h1>
       <Link className={buttonClass('secondary')} href="/">
         {t('goHome')}
       </Link>
@@ -142,7 +164,7 @@ export function NoAccess({ nothing }: { nothing?: boolean }) {
 export function SignInPrompt({ next }: { next: string }) {
   const { t } = useT();
   return (
-    <div className="rounded-xl border border-line p-6">
+    <div className={cn(card, 'p-6')}>
       <p className="mb-4 text-lg">{t('signInNeeded')}</p>
       <Link className={buttonClass()} href={`/auth?next=${encodeURIComponent(next)}`}>
         {t('signIn')}
@@ -152,7 +174,7 @@ export function SignInPrompt({ next }: { next: string }) {
 }
 
 const control =
-  'min-h-12 w-full rounded-lg border border-control bg-white px-3.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:bg-surface disabled:text-muted-strong';
+  'min-h-12 w-full rounded-xl border border-control bg-white px-3.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:bg-surface disabled:text-muted-strong';
 function Labelled({
   id,
   label,
@@ -252,10 +274,10 @@ export function Modal({
             e.preventDefault();
             if (opener.current instanceof HTMLElement) opener.current.focus();
           }}
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-2xl bg-white p-5 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
+          className="fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-2xl bg-white p-5 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:shadow-float"
         >
           <div className="mb-4 flex items-start justify-between gap-3">
-            <Dialog.Title className="pt-1.5 text-xl font-medium">{title}</Dialog.Title>
+            <Dialog.Title className="heading pt-1.5">{title}</Dialog.Title>
             <Dialog.Close
               aria-label={t('close')}
               className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface"
@@ -279,7 +301,7 @@ export function Choice({
   return (
     <label
       className={cn(
-        'relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-control px-4 py-3 has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:bg-surface has-disabled:text-muted-strong',
+        'relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line bg-white px-4 py-3 has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:bg-surface has-disabled:text-muted-strong',
         className,
       )}
     >
@@ -308,25 +330,73 @@ export const Section = ({
   children: ReactNode;
   id: string;
 }) => (
-  <section aria-labelledby={id} className="border-t border-line pt-8">
-    <h2 id={id} className="text-xl font-medium">
+  <section aria-labelledby={id} className={cn(card, 'in-card min-w-0 p-5 sm:p-6')}>
+    <h2 id={id} className="heading">
       {title}
     </h2>
     {note && <p className="mt-1 max-w-2xl text-muted-strong">{note}</p>}
-    <div className="mt-5">{children}</div>
+    <div className="mt-4">{children}</div>
   </section>
 );
-/** Section links: a column on desktop, one scrolling row on phones. */
+/** The name of a page for shops and administrators, with what can be done on it. */
+export const PageHead = ({
+  title,
+  note,
+  children,
+}: {
+  title: ReactNode;
+  note?: ReactNode;
+  children?: ReactNode;
+}) => (
+  <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 print:hidden">
+    <div className="min-w-0">
+      <h1 className="title">{title}</h1>
+      {note && <div className="mt-1.5 max-w-2xl text-muted-strong">{note}</div>}
+    </div>
+    {children && <div className="flex flex-wrap items-center gap-3">{children}</div>}
+  </header>
+);
+/** The frame of those pages: links on the left, or in one scrolling row above the page on a small screen. */
+export const Workspace = ({
+  head,
+  nav,
+  foot,
+  children,
+}: {
+  head: ReactNode;
+  nav: ReactNode;
+  foot?: string;
+  children: ReactNode;
+}) => (
+  <div className="bg-surface lg:flex lg:min-h-[calc(100dvh-4rem)] print:bg-white">
+    <div className="border-b border-line bg-white lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)] lg:w-60 lg:shrink-0 lg:flex-col lg:gap-5 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:p-4 print:hidden">
+      <div className="flex items-center gap-3 px-4 pt-4 lg:px-2 lg:pt-1">{head}</div>
+      {nav}
+      {foot && (
+        <p className="mt-auto hidden border-t border-line px-2 pt-4 text-sm text-muted-strong lg:block">
+          {foot}
+        </p>
+      )}
+    </div>
+    <div className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0">
+      <div className="mx-auto max-w-6xl">{children}</div>
+    </div>
+  </div>
+);
+/** Links between pages that belong together: a column on a large screen, one scrolling row on a small one. */
 export function SideNav({
   label,
   items,
+  row,
 }: {
   label: string;
   items: { href: string; label: string; current: boolean }[];
+  /** Always a row, for the parts of one page. */
+  row?: boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
   const current = items.find((i) => i.current)?.href;
-  // On phones the row scrolls, so bring the current section into view without moving the page.
+  // The row scrolls, so bring the current link into view without moving the page.
   useEffect(() => {
     const link = nav.current?.querySelector('[aria-current]');
     if (link && nav.current)
@@ -337,17 +407,24 @@ export function SideNav({
     <nav
       ref={nav}
       aria-label={label}
-      className="-mx-4 overflow-x-auto px-4 md:mx-0 md:w-52 md:shrink-0 md:overflow-visible md:px-0"
+      className={cn(
+        'overflow-x-auto print:hidden',
+        row ? '-mx-4 px-4 sm:mx-0 sm:px-0' : 'px-4 lg:overflow-visible lg:px-0',
+      )}
     >
-      <ul className="flex gap-1 md:flex-col">
+      <ul className={cn('flex gap-1', row ? 'gap-2 py-1' : 'py-2 lg:flex-col lg:py-0')}>
         {items.map((i) => (
           <li key={i.href}>
             <Link
               href={i.href}
               aria-current={i.current ? 'page' : undefined}
               className={cn(
-                'flex min-h-11 items-center rounded-lg px-3.5 whitespace-nowrap text-muted-strong hover:bg-surface hover:text-ink',
-                i.current && 'bg-brand-soft font-medium text-brand-dark',
+                'flex min-h-11 items-center rounded-xl px-3.5 text-[15px] whitespace-nowrap text-muted-strong hover:bg-surface hover:text-ink lg:whitespace-normal',
+                row && 'border border-line bg-white whitespace-nowrap lg:whitespace-nowrap',
+                i.current &&
+                  (row
+                    ? 'border-ink bg-ink font-medium text-white hover:bg-ink hover:text-white'
+                    : 'bg-brand-soft font-medium text-brand-dark hover:bg-brand-soft hover:text-brand-dark'),
               )}
             >
               {i.label}

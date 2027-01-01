@@ -249,7 +249,7 @@ export function Offer({ b, now }: { b: BookingView; now: number }) {
   const mine = at(b.track.scheduledStart!);
   return (
     <section aria-labelledby="offer" className="space-y-4 rounded-2xl border border-brand bg-brand-soft p-5">
-      <h2 id="offer" className="text-xl font-medium tabular-nums">
+      <h2 id="offer" className="heading tabular-nums">
         {t('offerTitle', { time: at(o.startAt) })}
       </h2>
       <p className="tabular-nums">{t('offerBody', { time: mine, left: countdown(left) })}</p>
@@ -370,7 +370,7 @@ export function BookingActions({ b, now }: { b: BookingView; now: number }) {
           </Button>
         )}
         {a.cancel && (
-          <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen('cancel')}>
+          <Button variant="danger" aria-haspopup="dialog" onClick={() => setOpen('cancel')}>
             {t('cancelBooking')}
           </Button>
         )}

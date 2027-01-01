@@ -3,7 +3,7 @@ import type { AdminBusinessView, BusinessStatusResult, Page } from '@kramik/shar
 import { VERIFICATION_STATUSES } from '@kramik/shared/values';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ReasonForm } from '@/components/admin/common';
+import { PageTitle, ReasonForm } from '@/components/admin/common';
 import { More, usePages } from '@/components/pages';
 import { FormError, StatusBadge, text } from '@/components/provider/common';
 import { useT } from '@/components/providers';
@@ -84,7 +84,7 @@ export default function BusinessesPage() {
   ]);
   return (
     <>
-      <h1 className="mb-6 text-3xl font-medium tracking-tight">{t('businesses')}</h1>
+      <PageTitle>{t('businesses')}</PageTitle>
       <form
         role="search"
         className="mb-6 flex flex-wrap items-end gap-3"
@@ -121,7 +121,7 @@ export default function BusinessesPage() {
       ) : !rows.length ? (
         <p className="text-muted-strong">{t('queueEmpty')}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {rows.map((b) => (
             <li key={b.id} className="py-4">
               <div className="flex flex-wrap items-center gap-3">

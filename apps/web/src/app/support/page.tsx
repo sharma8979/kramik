@@ -10,9 +10,9 @@ export default function SupportPage() {
   const { t } = useT();
   const party = useParty();
   return (
-    <div className="mx-auto max-w-2xl space-y-10 px-4 py-10 sm:px-6 md:py-14">
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-10 sm:px-6 md:py-14">
       <header className="space-y-4">
-        <h1 className="text-3xl font-medium tracking-tight">{t('support')}</h1>
+        <h1 className="title">{t('support')}</h1>
         <p className="text-lg text-muted-strong">{t('supportBody')}</p>
         <Link href="/support/new" className={buttonClass()}>
           {t('supportWrite')}
@@ -34,7 +34,7 @@ export default function SupportPage() {
         )}
       </Section>
       <Section id="help" title={t('faq')}>
-        <div className="divide-y divide-line border-y border-line">
+        <div className="rows">
           {FAQ.map((k) => (
             <details key={k} className="group py-1">
               <summary className="flex min-h-12 cursor-pointer items-center font-medium">{t(k)}</summary>
@@ -43,7 +43,7 @@ export default function SupportPage() {
           ))}
         </div>
       </Section>
-      <p className="rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">{t('supportEmergency')}</p>
+      <p className="rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">{t('supportEmergency')}</p>
     </div>
   );
 }

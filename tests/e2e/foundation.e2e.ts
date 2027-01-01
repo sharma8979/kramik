@@ -4,7 +4,7 @@ import { ADMIN, as, checkLayout, CUSTOMER, newPhone, OWNER, setHindi, signIn, te
 test('home lists categories from the database', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Less waiting. More living.');
-  await expect(page.getByRole('region', { name: 'Services' }).getByRole('listitem')).toHaveCount(5);
+  await expect(page.getByRole('region', { name: 'Service categories' }).getByRole('listitem')).toHaveCount(5);
   await expect(page.getByText('Example, not a live queue')).toBeVisible();
 });
 
@@ -70,6 +70,7 @@ for (const lang of ['en', 'hi']) {
       home: '/',
       auth: '/auth',
       account: '/account',
+      turns: '/live',
       missing: '/missing-page',
     });
   });

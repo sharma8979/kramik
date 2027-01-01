@@ -2,8 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   AppError,
   audit,
+  badRecoveryCode,
   digest,
+  FRESH_SIGN_IN_MS,
   keyedDigest,
+  moveToNumber,
+  newRecoveryCode,
+  notifyOwner,
   randomToken,
   rateLimit,
   safeEqual,
@@ -11,11 +16,13 @@ import {
   withTx,
   type Config,
   type Db,
+  type Logger,
   type SmsAdapter,
   type Tx,
 } from '@kramik/server';
 import type { Redis } from '@kramik/server';
-import { CONFIG, DB, REDIS, SMS } from '../../common/tokens';
+import { noticeText, type RecoveryView } from '@kramik/shared';
+import { CONFIG, DB, LOGGER, REDIS, SMS } from '../../common/tokens';
 import type { Guest, Principal } from '../../common/http';
 
 export interface Tokens {
@@ -27,7 +34,7 @@ export interface Tokens {
 const ROTATION_GRACE_MS = 20_000;
 /** Long enough to follow an appointment booked a month ahead. */
 export const GUEST_TTL_DAYS = 31;
-type Purpose = 'LOGIN' | 'GUEST';
+type Purpose = 'LOGIN' | 'GUEST' | 'CHANGE_PHONE' | 'RECOVER';
 const badOtp = () => new AppError('OTP_INVALID', 'That code is incorrect or has expired');
 const expired = () => new AppError('SESSION_EXPIRED', 'Your session has ended. Please sign in again.');
 
@@ -38,6 +45,7 @@ export class AuthService {
     @Inject(DB) private readonly db: Db,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(SMS) private readonly sms: SmsAdapter,
+    @Inject(LOGGER) private readonly log: Logger,
   ) {}
 
   /** Behaves identically whether or not the number has an account. */
@@ -158,23 +166,122 @@ export class AuthService {
       });
       if (user.status !== 'ACTIVE')
         throw new AppError('FORBIDDEN', 'This account is unavailable. Please contact support.');
-      const tokens = this.newTokens();
-      const session = await tx.authSession.create({
-        data: {
-          userId: user.id,
-          ...this.digests(tokens),
-          expiresAt: tokens.refreshExpiresAt,
-          userAgent: userAgent?.slice(0, 200),
-        },
+      return this.open(tx, user.id, userAgent);
+    });
+  }
+  private async open(tx: Tx, userId: string, userAgent?: string): Promise<Tokens> {
+    const tokens = this.newTokens();
+    const session = await tx.authSession.create({
+      data: {
+        userId,
+        ...this.digests(tokens),
+        expiresAt: tokens.refreshExpiresAt,
+        userAgent: userAgent?.slice(0, 200),
+      },
+    });
+    await audit(tx, {
+      actorId: userId,
+      action: 'auth.signed_in',
+      targetType: 'auth_session',
+      targetId: session.id,
+    });
+    return tokens;
+  }
+
+  /** What could cost someone their account needs more than a phone they left unlocked. */
+  async requireFresh(p: Principal) {
+    const s = await this.db.authSession.findUniqueOrThrow({ where: { id: p.sessionId } });
+    if (s.createdAt.getTime() < Date.now() - FRESH_SIGN_IN_MS)
+      throw new AppError(
+        'SIGN_IN_AGAIN',
+        'For your safety, sign out and sign in again, then do this within 15 minutes',
+      );
+  }
+  async recovery(p: Principal): Promise<RecoveryView> {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: p.userId } });
+    return { madeAt: u.recoveryMadeAt?.toISOString() ?? null };
+  }
+  /** A new code ends the one before. It is shown once and cannot be read again. */
+  async makeRecoveryCode(p: Principal, traceId: string) {
+    await rateLimit(this.redis, `recovery-code:${p.userId}`, 10, 3600);
+    await this.requireFresh(p);
+    const made = newRecoveryCode();
+    await withTx(this.db, async (tx) => {
+      await tx.user.update({
+        where: { id: p.userId },
+        data: { recoveryDigest: made.digest, recoveryMadeAt: new Date() },
       });
       await audit(tx, {
-        actorId: user.id,
-        action: 'auth.signed_in',
-        targetType: 'auth_session',
-        targetId: session.id,
+        actorId: p.userId,
+        action: 'account.recovery_code_made',
+        targetType: 'user',
+        targetId: p.userId,
+        traceId,
       });
-      return tokens;
     });
+    return { code: made.shown };
+  }
+  /** The signed-in person proves a new number, and the account moves to it. */
+  async changeNumber(p: Principal, o: { challengeId: string; code: string; ip: string; traceId: string }) {
+    await this.requireFresh(p);
+    const phone = await this.checkCode(o.challengeId, o.code, o.ip, 'CHANGE_PHONE');
+    const before = await withTx(this.db, async (tx) => {
+      await this.consume(tx, o.challengeId);
+      const moved = await moveToNumber(tx, {
+        userId: p.userId,
+        phone,
+        keepSession: p.sessionId,
+        traceId: o.traceId,
+      });
+      await this.sayMoved(tx, p.userId, o.challengeId);
+      return moved;
+    });
+    await this.tellOldNumber(p.userId, before, phone);
+  }
+  /** Without the old number: a code to the new one and the recovery code written down earlier, both right. */
+  async recover(o: {
+    challengeId: string;
+    code: string;
+    recoveryCode: string;
+    ip: string;
+    userAgent?: string;
+    traceId: string;
+  }): Promise<Tokens> {
+    await rateLimit(this.redis, `recover:ip:${o.ip}`, 20, 3600);
+    const phone = await this.checkCode(o.challengeId, o.code, o.ip, 'RECOVER');
+    const recoveryDigest = digest(o.recoveryCode);
+    const done = await withTx(this.db, async (tx) => {
+      const found = await tx.user.findUnique({ where: { recoveryDigest } });
+      if (!found) throw badRecoveryCode();
+      await this.consume(tx, o.challengeId);
+      const before = await moveToNumber(tx, {
+        userId: found.id,
+        phone,
+        keepSession: null,
+        recoveryDigest,
+        traceId: o.traceId,
+      });
+      await this.sayMoved(tx, found.id, o.challengeId);
+      return { userId: found.id, before, tokens: await this.open(tx, found.id, o.userAgent) };
+    });
+    await this.tellOldNumber(done.userId, done.before, phone);
+    return done.tokens;
+  }
+  private sayMoved(tx: Tx, userId: string, challengeId: string) {
+    return notifyOwner(tx, {
+      type: 'NUMBER_CHANGED',
+      key: `number-changed:${challengeId}`,
+      owner: { customerId: userId },
+      branchId: null,
+    });
+  }
+  /** A warning about the account itself, so it does not depend on a choice about messages. Sent once, if possible. */
+  private async tellOldNumber(userId: string, before: string | null, now: string) {
+    if (!before || before === now) return;
+    const { language } = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
+    await this.sms
+      .sendText(before, noticeText('NUMBER_CHANGED', language === 'hi' ? 'hi' : 'en', {}, true))
+      .catch((e: unknown) => this.log.warn({ err: e, userId }, 'The old number could not be told'));
   }
 
   async authenticate(accessToken: string | undefined): Promise<Principal> {

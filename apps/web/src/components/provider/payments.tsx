@@ -50,9 +50,8 @@ export function Payments({ branchId }: { branchId: string }) {
       (reference ?? '–')
     );
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <div className="space-y-4">
-        <h2 className="text-2xl font-medium tracking-tight">{t('payments')}</h2>
         <RangePicker value={range} onChange={setRange}>
           <Button
             variant="secondary"
@@ -71,7 +70,7 @@ export function Payments({ branchId }: { branchId: string }) {
         {failed !== null && <Alert>{err(failed)}</Alert>}
         {q.isError && <Alert>{err(q.error)}</Alert>}
       </div>
-      <div className={cn('space-y-10 transition-opacity', q.isPlaceholderData && 'opacity-50')}>
+      <div className={cn('space-y-6 transition-opacity', q.isPlaceholderData && 'opacity-50')}>
         <Tiles
           items={[
             { label: t('repShop'), value: money(s.atShopMinor) },
@@ -94,7 +93,7 @@ export function Payments({ branchId }: { branchId: string }) {
         />
         {p.unpaid.length > 0 && (
           <Section id="unpaid" title={t('payUnpaid')} note={t('payUnpaidNote')}>
-            <ul className="divide-y divide-line border-y border-line">
+            <ul className="rows">
               {(all ? p.unpaid : p.unpaid.slice(0, FEW)).map((u) => (
                 <li key={u.bookingId} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
                   <span className="mr-auto">
@@ -126,7 +125,7 @@ export function Payments({ branchId }: { branchId: string }) {
         )}
         {back.length > 0 && (
           <Section id="back" title={t('payBack')} note={t('payBackNote')}>
-            <ul className="divide-y divide-line border-y border-line">
+            <ul className="rows">
               {back.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
                   <span className="mr-auto">

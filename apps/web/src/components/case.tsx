@@ -96,7 +96,7 @@ export function CaseList({
   if (!rows.length) return <>{empty}</>;
   return (
     <>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="rows">
         {rows.map((c) => (
           <li key={c.id}>
             <Link

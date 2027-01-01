@@ -102,7 +102,7 @@ export default function CasePage() {
         <Link href="/admin/verification" className={buttonClass('ghost', '-ml-2 px-2')}>
           <ArrowLeft aria-hidden className="size-4" /> {t('verification')}
         </Link>
-        <h1 className="mt-1 text-3xl font-medium tracking-tight">
+        <h1 className="mt-1 title">
           {b.name} <StatusBadge status={c.status} />
         </h1>
         <p className="mt-2 text-muted-strong">
@@ -112,13 +112,13 @@ export default function CasePage() {
         </p>
         {b.description && <p className="mt-4 max-w-2xl">{b.description}</p>}
         {c.reason && (
-          <p className="mt-4 rounded-lg bg-warn-soft px-4 py-3 text-warn-ink">
+          <p className="mt-4 rounded-xl bg-warn-soft px-4 py-3 text-warn-ink">
             {t('reason')}: {c.reason}
           </p>
         )}
       </div>
       <Section id="documents" title={t('documents')} note={t('docsAudited')}>
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {b.evidence.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-3 py-3">
               <p className="mr-auto">
@@ -144,7 +144,7 @@ export default function CasePage() {
         <FormError error={failed} />
       </Section>
       <Section id="branches" title={t('branches')}>
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="rows">
           {c.branches.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center gap-3 py-4">
               <div className="mr-auto min-w-0">

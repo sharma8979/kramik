@@ -16,9 +16,15 @@ import {
 
 /* ---------- shared pieces ---------- */
 export type Day = (typeof DAYS)[number];
-const time = z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/, 'Use a 24-hour time such as 09:30');
+/** The latest closing: 6 am the next day. Hours past midnight count on, so 26:00 is 2 am. */
+export const LATEST_CLOSE = '30:00';
+const opens = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 09:30');
+const closes = z
+  .string()
+  .regex(/^[0-3]\d:[0-5]\d$/, 'Use a 24-hour time such as 09:30')
+  .refine((v) => v <= LATEST_CLOSE, 'Close by 6 am the next day at the latest');
 const windows = z
-  .array(z.tuple([time, time]))
+  .array(z.tuple([opens, closes]))
   .max(4)
   .superRefine((list, ctx) => {
     list.forEach(([from, to], i) => {
@@ -27,7 +33,7 @@ const windows = z
         ctx.addIssue({ code: 'custom', message: 'Times must be in order and not overlap' });
     });
   });
-export const weeklyHours = z
+const week = z
   .object({
     mon: windows,
     tue: windows,
@@ -39,7 +45,15 @@ export const weeklyHours = z
   })
   .partial()
   .strict();
-export type WeeklyHours = z.infer<typeof weeklyHours>;
+export type WeeklyHours = z.infer<typeof week>;
+/** A night must be over before any day begins, or the hours after midnight would belong to two days. */
+export const weeklyHours = week.superRefine((v, ctx) => {
+  const all = Object.values(v).flat();
+  const latest = all.reduce((max, w) => (w[1] > max ? w[1] : max), '24:00');
+  const night = `${String(Number(latest.slice(0, 2)) - 24).padStart(2, '0')}${latest.slice(2)}`;
+  if (all.some((w) => w[0] < night))
+    ctx.addIssue({ code: 'custom', message: 'One day opens before the night before has ended' });
+});
 
 export const bookingMode = z.enum(BOOKING_MODES);
 export const resourceType = z.enum(RESOURCE_TYPES);

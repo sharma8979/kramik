@@ -18,6 +18,7 @@ export async function exportOf(db: Db, userId: string) {
         language: true,
         createdAt: true,
         reminderMinutes: true,
+        recoveryMadeAt: true,
         attendees: { select: { name: true, relationship: true, consentAt: true } },
         notificationPreferences: {
           select: { channel: true, transactional: true, marketing: true, updatedAt: true },
@@ -140,7 +141,15 @@ export async function erase(db: Db, userId: string, traceId?: string) {
     const now = new Date();
     await tx.user.update({
       where: { id: userId },
-      data: { status: 'DELETED', name: null, phone: null, email: null, preferences: {} },
+      data: {
+        status: 'DELETED',
+        name: null,
+        phone: null,
+        email: null,
+        preferences: {},
+        recoveryDigest: null,
+        recoveryMadeAt: null,
+      },
     });
     await tx.attendee.updateMany({
       where: { OR: [{ userId }, { guestSession: { linkedUserId: userId } }] },
@@ -184,5 +193,5 @@ export const timeSavedOf = (
     LEFT JOIN guest_sessions g ON g.id = b.guest_session_id
     WHERE (b.customer_id = ${userId}::uuid OR g.linked_user_id = ${userId}::uuid) AND b.mode = 'LIVE_QUEUE'
       AND b.status = 'COMPLETED' AND b.source IN ('ONLINE','GUEST') AND b.checked_in_at > b.created_at
-      AND q.queue_date = (b.created_at AT TIME ZONE br.timezone)::date
+      AND q.queue_date = business_day(b.created_at, br.timezone, br.day_ends_min)
     GROUP BY 1 ORDER BY 1 DESC LIMIT 24`;

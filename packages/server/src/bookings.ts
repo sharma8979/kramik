@@ -674,7 +674,7 @@ export async function checkInByStaff(tx: Tx, o: { bookingId: string; actor: Acto
   step(b, 'CHECK_IN', o.actor, now);
   if (b.checkedInAt) return;
   const [today] = await tx.$queryRaw<{ ok: boolean }[]>`
-    SELECT q.queue_date = (clock_timestamp() AT TIME ZONE br.timezone)::date ok
+    SELECT q.queue_date = business_day(clock_timestamp(), br.timezone, br.day_ends_min) ok
     FROM queue_entries q JOIN branches br ON br.id = q.branch_id WHERE q.booking_id = ${b.id}::uuid`;
   if (!today?.ok) throw new AppError('CONFLICT', 'This booking is for another day');
   await arrive(tx, b, o.actor, now);
@@ -939,7 +939,7 @@ export async function sweepBranch(tx: Tx, branchId: string, c: QueueConfig) {
   const left = await tx.$queryRaw<{ id: string }[]>`
     SELECT b.id FROM bookings b JOIN queue_entries q ON q.booking_id = b.id JOIN branches br ON br.id = b.branch_id
     WHERE b.branch_id = ${branchId}::uuid AND b.status IN ('SCHEDULED','WAITING','CALLED')
-      AND q.queue_date < (clock_timestamp() AT TIME ZONE br.timezone)::date LIMIT 20`;
+      AND q.queue_date < business_day(clock_timestamp(), br.timezone, br.day_ends_min) LIMIT 20`;
   for (const { id } of left) await cancel(tx, { bookingId: id, actor: SYSTEM, reason: 'DAY_ENDED' }, c);
   const absent = await tx.$queryRaw<{ id: string }[]>`
     SELECT b.id FROM bookings b JOIN policy_versions p ON p.id = b.policy_version_id
@@ -959,9 +959,9 @@ export const branchesToSweep = async (db: Db, c: QueueConfig) =>
     await db.$queryRaw<{ id: string }[]>`
       WITH open AS (
         SELECT b.id, b.branch_id, b.status, b.checked_in_at, b.called_at, b.call_seen_at, b.grace_deadline, b.policy_version_id,
-          q.queue_date, (now() AT TIME ZONE br.timezone)::date today
+          q.queue_date, business_day(now(), br.timezone, br.day_ends_min) today
         FROM bookings b JOIN queue_entries q ON q.booking_id = b.id JOIN branches br ON br.id = b.branch_id
-        WHERE b.status IN ('SCHEDULED','WAITING','CALLED','IN_SERVICE') AND q.queue_date <= (now() AT TIME ZONE br.timezone)::date)
+        WHERE b.status IN ('SCHEDULED','WAITING','CALLED','IN_SERVICE') AND q.queue_date <= business_day(now(), br.timezone, br.day_ends_min))
       SELECT h.branch_id id FROM booking_holds h WHERE h.status = 'ACTIVE' AND h.expires_at <= now()
       UNION SELECT w.branch_id FROM slot_offers o JOIN waitlist_entries w ON w.id = o.waitlist_entry_id
         WHERE o.status = 'OFFERED' AND o.expires_at <= now()

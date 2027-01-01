@@ -2,7 +2,6 @@
 import type { BranchSetupView, WeeklyHours } from '@kramik/shared';
 import { ACCESSIBILITY, AVAILABILITIES } from '@kramik/shared/values';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -16,7 +15,7 @@ import {
   StatusBadge,
   useSetupSave,
 } from '@/components/provider/common';
-import { BranchNav } from '@/components/provider/branch-frame';
+import { BranchSpace } from '@/components/provider/branch-frame';
 import { People } from '@/components/provider/people';
 import { Services } from '@/components/provider/services';
 import { Team } from '@/components/provider/team';
@@ -24,9 +23,11 @@ import { useT } from '@/components/providers';
 import {
   NoAccess,
   Button,
-  buttonClass,
   Check,
+  card,
+  cn,
   Failure,
+  PageHead,
   Saved,
   Select,
   SideNav,
@@ -173,42 +174,46 @@ function Setup() {
   const owner = b.permissions.includes('business.manage');
   return (
     <>
-      <Link
-        href={owner ? `/provider/businesses/${b.businessId}` : '/provider'}
-        className={buttonClass('ghost', '-ml-2 px-2')}
-      >
-        <ArrowLeft aria-hidden className="size-4" /> {b.businessName}
-      </Link>
-      <h1 className="mt-1 mb-4 text-3xl font-medium tracking-tight">
-        {b.details.name} <StatusBadge status={b.businessStatus} />
-      </h1>
-      <BranchNav id={id} className="mb-6" />
-      <div className="gap-10 md:flex">
-        <SideNav
-          label={t('setup')}
-          items={SECTIONS.map((s) => ({
-            href: `/provider/branches/${id}/${s}`,
-            label: t(`tab_${s}`),
-            current: s === at,
-          }))}
-        />
-        <section aria-labelledby="section" className="mt-6 min-w-0 flex-1 md:mt-0">
-          <h2 id="section" className="mb-5 text-xl font-medium">
-            {t(`tab_${at}`)}
-          </h2>
-          <Body b={b} />
-        </section>
-      </div>
+      <PageHead
+        title={
+          <>
+            {b.details.name} <StatusBadge status={b.businessStatus} />
+          </>
+        }
+        note={
+          <Link
+            className="underline underline-offset-4"
+            href={owner ? `/provider/businesses/${b.businessId}` : '/provider'}
+          >
+            {b.businessName}
+          </Link>
+        }
+      />
+      <SideNav
+        row
+        label={t('setup')}
+        items={SECTIONS.map((s) => ({
+          href: `/provider/branches/${id}/${s}`,
+          label: t(`tab_${s}`),
+          current: s === at,
+        }))}
+      />
+      <section aria-labelledby="section" className={cn(card, 'in-card mt-5 p-5 sm:p-6')}>
+        <h2 id="section" className="heading mb-5">
+          {t(`tab_${at}`)}
+        </h2>
+        <Body b={b} />
+      </section>
     </>
   );
 }
 export default function BranchSetupPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14">
-      <Gate next={`/provider/branches/${id}`}>
+    <Gate next={`/provider/branches/${id}`} framed>
+      <BranchSpace id={id}>
         <Setup />
-      </Gate>
-    </div>
+      </BranchSpace>
+    </Gate>
   );
 }

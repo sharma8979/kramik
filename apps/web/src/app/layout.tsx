@@ -1,11 +1,11 @@
 import './globals.css';
-import { GeistSans } from 'geist/font/sans';
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 import { Providers } from '@/components/providers';
+import { fonts } from './fonts';
 import { LANG_COOKIE, type Lang } from '@/lib/i18n';
 
 export const metadata: Metadata = {
@@ -14,12 +14,12 @@ export const metadata: Metadata = {
   icons: { icon: '/icon.svg', apple: '/apple-touch-icon.png' },
   appleWebApp: { title: 'Kramik', capable: true },
 };
-export const viewport: Viewport = { themeColor: '#2563EB', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#FFFFFF', width: 'device-width', initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const lang: Lang = (await cookies()).get(LANG_COOKIE)?.value === 'hi' ? 'hi' : 'en';
   return (
-    <html lang={lang} className={GeistSans.variable}>
+    <html lang={lang} className={fonts}>
       <body>
         <Providers lang={lang}>
           <Header />

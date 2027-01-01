@@ -1,13 +1,13 @@
 'use client';
 import type { ProviderBranchView } from '@kramik/shared';
 import { useQuery } from '@tanstack/react-query';
-import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
+import { LogoMark } from '../logo';
 import { useT } from '../providers';
-import { buttonClass, cn, Failure, NoAccess, Skeleton } from '../ui';
+import { Failure, NoAccess, PageHead, SideNav, Skeleton, Workspace } from '../ui';
 import { Gate } from './common';
 
 export function useBranch(id: string) {
@@ -34,81 +34,99 @@ export function useBranch(id: string) {
     );
   return { q, branch, can, everywhere };
 }
-export function BranchNav({ id, className }: { id: string; className?: string }) {
+const DAILY = ['queue', 'calendar', 'jobs', 'poster', 'payments', 'reports', 'reviews', 'cases'] as const;
+const LABELS = {
+  queue: 'queue',
+  calendar: 'calendar',
+  jobs: 'jobs',
+  poster: 'poster',
+  payments: 'payments',
+  reports: 'reports',
+  reviews: 'reviews',
+  cases: 'complaints',
+} as const;
+/** The page this address belongs to. Anything else is a part of the set-up. */
+const pageOf = (path: string, base: string) =>
+  DAILY.find((s) => path === `${base}/${s}` || path.startsWith(`${base}/${s}/`));
+
+function BranchNav({ id }: { id: string }) {
   const { t } = useT();
   const path = usePathname();
   const { branch, can, everywhere } = useBranch(id);
   const base = `/provider/branches/${id}`;
-  const daily = ['queue', 'calendar', 'jobs', 'poster', 'payments', 'reports', 'reviews', 'cases'].some(
-    (s) => path === `${base}/${s}` || path.startsWith(`${base}/${s}/`),
-  );
+  const at = pageOf(path, base);
+  const show = {
+    queue: true,
+    calendar: true,
+    jobs: !!branch?.modes.includes('DROP_OFF'),
+    poster: true,
+    payments: can('payments.view'),
+    reports: can('reports.view'),
+    reviews: everywhere('reports.view') || everywhere('business.manage'),
+    cases: everywhere('business.manage'),
+  };
   return (
-    <nav aria-label={t('business')} className={cn('-mx-4 overflow-x-auto px-4 print:hidden', className)}>
-      <ul className="flex gap-1">
-        {[
-          { href: `${base}/queue`, label: t('queue'), show: true },
-          { href: `${base}/calendar`, label: t('calendar'), show: true },
-          { href: `${base}/jobs`, label: t('jobs'), show: !!branch?.modes.includes('DROP_OFF') },
-          { href: `${base}/poster`, label: t('poster'), show: true },
-          { href: `${base}/payments`, label: t('payments'), show: can('payments.view') },
-          { href: `${base}/reports`, label: t('reports'), show: can('reports.view') },
-          {
-            href: `${base}/reviews`,
-            label: t('reviews'),
-            show: everywhere('reports.view') || everywhere('business.manage'),
-          },
-          { href: `${base}/cases`, label: t('complaints'), show: everywhere('business.manage') },
-          { href: `${base}/details`, label: t('setup'), show: can('branch.settings') },
-        ]
-          .filter((l) => l.show)
-          .map((l) => ({
-            ...l,
-            current:
-              path === l.href || path.startsWith(`${l.href}/`) || (!daily && l.href.endsWith('/details')),
-          }))
-          .map((l) => (
-            <li key={l.href}>
-              <Link
-                href={l.href}
-                aria-current={l.current ? 'page' : undefined}
-                className={cn(
-                  buttonClass('ghost', 'px-3.5 whitespace-nowrap'),
-                  l.current && 'bg-brand-soft text-brand-dark',
-                )}
-              >
-                {l.label}
-              </Link>
-            </li>
-          ))}
-      </ul>
-    </nav>
+    <SideNav
+      label={t('business')}
+      items={[
+        ...DAILY.filter((s) => show[s]).map((s) => ({
+          href: `${base}/${s}`,
+          label: t(LABELS[s]),
+          current: s === at,
+        })),
+        ...(can('branch.settings') ? [{ href: `${base}/details`, label: t('setup'), current: !at }] : []),
+      ]}
+    />
   );
 }
-function Inner({ children }: { children: (b: ProviderBranchView) => ReactNode }) {
+/** The links of one branch on the left. Also used by the set-up pages. */
+export function BranchSpace({ id, children }: { id: string; children: ReactNode }) {
+  const { t } = useT();
+  const { branch } = useBranch(id);
+  return (
+    <Workspace
+      head={
+        <>
+          <LogoMark className="size-8 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-medium break-words">{branch?.businessName}</p>
+            <p className="text-sm text-muted-strong">{branch && `${branch.name}, ${branch.locality}`}</p>
+          </div>
+        </>
+      }
+      nav={<BranchNav id={id} />}
+      foot={t('pinNever')}
+    >
+      {children}
+    </Workspace>
+  );
+}
+function Inner({ children, bare }: { children: (b: ProviderBranchView) => ReactNode; bare?: boolean }) {
+  const { t } = useT();
+  const path = usePathname();
   const { id } = useParams<{ id: string }>();
   const { q, branch } = useBranch(id);
-  if (q.isError) return <Failure error={q.error} retry={() => void q.refetch()} />;
-  if (!q.data) return <Skeleton rows={5} />;
-  if (!branch) return <NoAccess />;
+  const body = (content: ReactNode) => <div className="mx-auto max-w-page px-4 py-8 sm:px-6">{content}</div>;
+  if (q.isError) return body(<Failure error={q.error} retry={() => void q.refetch()} />);
+  if (!q.data) return body(<Skeleton rows={5} />);
+  if (!branch) return body(<NoAccess />);
   return (
-    <>
-      <p className="text-muted-strong print:hidden">
-        {branch.name}, {branch.locality}
-      </p>
-      <h1 className="text-3xl font-medium tracking-tight print:hidden">{branch.businessName}</h1>
-      <BranchNav id={id} className="mt-4 mb-8" />
+    <BranchSpace id={id}>
+      {!bare && <PageHead title={t(LABELS[pageOf(path, `/provider/branches/${id}`) ?? 'queue'])} />}
       {children(branch)}
-    </>
+    </BranchSpace>
   );
 }
 /** The frame shared by the pages staff use every day. */
-export function BranchFrame({ children }: { children: (b: ProviderBranchView) => ReactNode }) {
+export function BranchFrame(p: {
+  children: (b: ProviderBranchView) => ReactNode;
+  /** The page shows its own name, with buttons next to it. */
+  bare?: boolean;
+}) {
   const path = usePathname();
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 md:py-12 print:p-0">
-      <Gate next={path}>
-        <Inner>{children}</Inner>
-      </Gate>
-    </div>
+    <Gate next={path} framed>
+      <Inner {...p} />
+    </Gate>
   );
 }

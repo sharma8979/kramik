@@ -46,7 +46,7 @@ export default function CasePage() {
     <div className="mx-auto max-w-2xl space-y-8 px-4 py-10 sm:px-6 md:py-14">
       <header>
         <p className="text-muted-strong">{[c.reference, c.businessName].filter(Boolean).join(' · ')}</p>
-        <h1 className="mt-1 text-3xl font-medium tracking-tight">{t(`caseAbout_${c.category}`)}</h1>
+        <h1 className="mt-1 title">{t(`caseAbout_${c.category}`)}</h1>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <CaseStatus status={c.status} side="customer" />
           {c.bookingId && (
