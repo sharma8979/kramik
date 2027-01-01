@@ -91,6 +91,7 @@ export function useSave<Out>(onSaved?: (out: Out) => void) {
     formError: m.error && !Object.keys(fields).length ? m.error : null,
     busy: m.isPending,
     saved: m.isSuccess,
+    data: m.data,
     error: m.error,
     reset: m.reset,
   };

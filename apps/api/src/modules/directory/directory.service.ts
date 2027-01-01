@@ -18,11 +18,13 @@ import type {
   PolicyRules,
   WeeklyHours,
 } from '@kramik/shared';
-import { DAYS, payRulesOf, SOON_MINUTES, TRAVEL } from '@kramik/shared';
+import { DAY_PARTS, DAYS, payRulesOf, SOON_MINUTES, TRAVEL } from '@kramik/shared';
 import { CONFIG, DB } from '../../common/tokens';
 import { serviceViews } from '../provider/service-view';
 
 const { sql, empty } = Prisma;
+/** How far ahead "the first free appointment" looks. */
+const EARLIEST_DAYS = 7;
 /** Only reviewed businesses, with an active branch, in a category that is not switched off, are ever public. */
 const LISTED = sql`b.verification_status = 'VERIFIED' AND br.active AND c.status <> 'DISABLED'`;
 
@@ -49,6 +51,10 @@ interface Row {
   review_count: number;
   photo_id: string | null;
   wait: Parameters<typeof publicWait>[0];
+  earliest: Date | null;
+  timezone: string;
+  lat: number;
+  lng: number;
   now: Date;
   /** Sort key as text: the driver rounds floats, which would break paging. */
   k: string;
@@ -86,6 +92,9 @@ export class DirectoryService {
    * search words are not in the business name. No paid placement.
    * "wait" and "fastest" put shops without a running queue last instead of assuming they are free.
    * "fastest" is the later of arriving and being served, plus the service itself.
+   * "earliest" is about appointments, not the queue.
+   * Ordering and filtering look at every shop in range, so they work out only what they need. Everything else about a
+   * shop is added at the end, for the rows that are shown.
    */
   async search(q: DirectoryQuery, only?: Prisma.Sql): Promise<Page<ListingView>> {
     const point =
@@ -97,7 +106,18 @@ export class DirectoryService {
     const waitMinutes = sql`CASE WHEN wait IS NOT NULL
       THEN GREATEST(0, EXTRACT(EPOCH FROM (wait ->> 'start')::timestamptz - now()) / 60) END`;
     const travelMinutes = sql`COALESCE(distance_m, 0) * ${TRAVEL.detour}::float8 / ${TRAVEL.metresPerMinute}::float8`;
+    // A chosen day, or part of one, counts by the shop's own clock.
+    const [from, to] = q.part ? DAY_PARTS[q.part] : [0, 24];
+    const hour = (h: number) =>
+      sql`((${q.date ?? null}::date + make_interval(hours => ${h}::int)) AT TIME ZONE br.timezone)`;
+    const first = q.date
+      ? sql`branch_earliest(br.id, ${hour(from)}, ${hour(to)})`
+      : sql`branch_earliest(br.id, now(), now() + make_interval(days => ${EARLIEST_DAYS}::int))`;
+    const wait = sql`branch_wait(br.id, ${this.config.QUEUE_STALE_AFTER_SECONDS}::int)`;
+    const has = (...sorts: DirectoryQuery['sort'][]) => sorts.includes(q.sort);
+    const needs = (yes: boolean, value: Prisma.Sql, type: Prisma.Sql) => (yes ? value : sql`NULL::${type}`);
     const key = {
+      earliest: sql`COALESCE(EXTRACT(EPOCH FROM earliest), 1e11)::float8`,
       wait: sql`COALESCE(${waitMinutes}, ${unknown})`,
       fastest: sql`COALESCE(GREATEST(${travelMinutes}, ${waitMinutes}) + (wait ->> 'durationMin')::float8, ${unknown})`,
       best: sql`COALESCE(distance_m, 0) / 1000 - CASE WHEN review_count >= 3 THEN rating / 2 ELSE 0 END
@@ -118,6 +138,7 @@ export class DirectoryService {
       q.mode && sql`${q.mode} = ANY (branch_modes(br.id))`,
       q.availableNow &&
         sql`(live.wait ->> 'start')::timestamptz <= now() + make_interval(mins => ${SOON_MINUTES}::int)`,
+      q.date && sql`soon.at IS NOT NULL`,
       q.maxPriceMinor !== undefined && sql`price.low <= ${q.maxPriceMinor}`,
       q.minRating !== undefined && sql`rev.rating >= ${q.minRating}`,
       term &&
@@ -127,38 +148,55 @@ export class DirectoryService {
           OR EXISTS (SELECT 1 FROM staff st WHERE st.branch_id = br.id AND st.status = 'ACTIVE'
             AND (st.display_name ILIKE ${term} OR st.specialty ILIKE ${term})))`,
     ].filter((x): x is Prisma.Sql => !!x);
+    const price = sql`(
+      SELECT min(CASE v.pricing_mode WHEN 'RANGE' THEN v.min_price_minor WHEN 'FIXED' THEN v.price_minor END)
+      FROM services s JOIN service_versions v ON v.service_id = s.id AND v.active
+      WHERE s.branch_id = br.id AND s.status = 'ACTIVE')`;
+    const reviews = sql`(
+      SELECT avg(r.rating)::float8 rating, count(*)::int n FROM reviews r
+      WHERE r.business_id = b.id AND r.moderation <> 'HIDDEN')`;
     const rows = await this.db.$queryRaw<Row[]>`
       WITH listing AS (
-        SELECT DISTINCT ON (b.id) b.id, b.name, b.is_demo,
-          c.slug c_slug, c.name c_name, c.name_hi c_name_hi, c.icon c_icon, c.status::text c_status,
-          br.id branch_id, br.locality, br.city, br.availability::text availability,
-          ${point ? sql`ST_Distance(br.location, ${point})` : sql`NULL::float8`} distance_m,
-          branch_open_at(br.id, now()) open_now,
-          br.opening_rules -> to_char(now() AT TIME ZONE br.timezone, 'dy') today,
-          price.low price_from, team.n team_count, branch_modes(br.id) modes, live.wait, now() now,
-          rev.rating, rev.n review_count, photo.id photo_id
+        SELECT DISTINCT ON (b.id) b.id, b.name, br.id branch_id, live.wait, soon.at earliest, price.low price_from,
+          rev.rating, rev.n review_count,
+          ${needs(has('best'), sql`branch_open_at(br.id, now())`, sql`boolean`)} open_now,
+          ${point ? sql`ST_Distance(br.location, ${point})` : sql`NULL::float8`} distance_m
         FROM businesses b
         JOIN categories c ON c.id = b.category_id
         LEFT JOIN categories pc ON pc.id = c.parent_id
         JOIN branches br ON br.business_id = b.id
-        CROSS JOIN LATERAL (SELECT branch_wait(br.id, ${this.config.QUEUE_STALE_AFTER_SECONDS}::int) wait) live
-        CROSS JOIN LATERAL (
-          SELECT min(CASE v.pricing_mode WHEN 'RANGE' THEN v.min_price_minor WHEN 'FIXED' THEN v.price_minor END) low
-          FROM services s JOIN service_versions v ON v.service_id = s.id AND v.active
-          WHERE s.branch_id = br.id AND s.status = 'ACTIVE') price
-        CROSS JOIN LATERAL (
-          SELECT count(*)::int n FROM staff st WHERE st.branch_id = br.id AND st.status = 'ACTIVE') team
-        CROSS JOIN LATERAL (
-          SELECT avg(r.rating)::float8 rating, count(*)::int n FROM reviews r
-          WHERE r.business_id = b.id AND r.moderation <> 'HIDDEN') rev
-        LEFT JOIN LATERAL (
-          SELECT p.id FROM business_photos p WHERE p.business_id = b.id ORDER BY p.sort_order, p.created_at LIMIT 1) photo ON true
+        CROSS JOIN LATERAL (SELECT ${needs(has('wait', 'fastest') || q.availableNow, wait, sql`jsonb`)} wait) live
+        CROSS JOIN LATERAL (SELECT ${needs(has('earliest') || !!q.date, first, sql`timestamptz`)} at) soon
+        CROSS JOIN LATERAL (SELECT ${needs(has('price') || q.maxPriceMinor !== undefined, price, sql`int`)} low) price
+        CROSS JOIN LATERAL ${
+          has('best', 'rating') || q.minRating !== undefined
+            ? reviews
+            : sql`(SELECT NULL::float8 rating, NULL::int n)`
+        } rev
         WHERE ${Prisma.join(filters, ' AND ')}
         ORDER BY b.id, distance_m NULLS LAST, br.created_at
-      ), keyed AS (SELECT *, (${key})::float8 sort_key FROM listing)
-      SELECT *, sort_key::text k FROM keyed
-      ${after ? sql`WHERE (sort_key, id) > (${after[0]}::text::float8, ${after[1]}::uuid)` : empty}
-      ORDER BY sort_key, id LIMIT ${q.limit + 1}`;
+      ), keyed AS (SELECT *, (${key})::float8 sort_key FROM listing),
+      shown AS MATERIALIZED (
+        SELECT id, branch_id, distance_m, sort_key FROM keyed
+        ${after ? sql`WHERE (sort_key, id) > (${after[0]}::text::float8, ${after[1]}::uuid)` : empty}
+        ORDER BY sort_key, id LIMIT ${q.limit + 1})
+      SELECT b.id, b.name, b.is_demo,
+        c.slug c_slug, c.name c_name, c.name_hi c_name_hi, c.icon c_icon, c.status::text c_status,
+        br.id branch_id, br.locality, br.city, br.availability::text availability, br.timezone,
+        ST_Y(br.location::geometry) lat, ST_X(br.location::geometry) lng, shown.distance_m,
+        branch_open_at(br.id, now()) open_now,
+        br.opening_rules -> to_char(now() AT TIME ZONE br.timezone, 'dy') today,
+        ${price} price_from, branch_modes(br.id) modes, ${wait} wait, ${first} earliest, now() now,
+        (SELECT count(*)::int FROM staff st WHERE st.branch_id = br.id AND st.status = 'ACTIVE') team_count,
+        rev.rating, rev.n review_count,
+        (SELECT p.id FROM business_photos p WHERE p.business_id = b.id ORDER BY p.sort_order, p.created_at LIMIT 1) photo_id,
+        shown.sort_key::text k
+      FROM shown
+      JOIN businesses b ON b.id = shown.id
+      JOIN categories c ON c.id = b.category_id
+      JOIN branches br ON br.id = shown.branch_id
+      CROSS JOIN LATERAL ${reviews} rev
+      ORDER BY shown.sort_key, shown.id`;
     const items = rows.slice(0, q.limit);
     return {
       nextCursor: rows.length > q.limit ? cursorOf(items.at(-1)!) : null,
@@ -173,6 +211,8 @@ export class DirectoryService {
         city: r.city,
         distanceM: r.distance_m === null ? null : Math.round(r.distance_m),
         openNow: r.open_now,
+        lat: r.lat,
+        lng: r.lng,
         todayHours: r.today ?? [],
         availability: r.availability,
         priceFromMinor: r.price_from,
@@ -181,8 +221,19 @@ export class DirectoryService {
         rating: { average: r.rating === null ? null : Math.round(r.rating * 10) / 10, count: r.review_count },
         photoId: r.photo_id,
         wait: publicWait(r.wait, r, this.config.QUEUE_STALE_AFTER_SECONDS),
+        earliest: r.earliest?.toISOString() ?? null,
+        timezone: r.timezone,
       })),
     };
+  }
+
+  /** The first free appointment in the coming days, by branch. */
+  private async earliest(branchIds: string[]): Promise<Map<string, Date>> {
+    if (!branchIds.length) return new Map();
+    const rows = await this.db.$queryRaw<{ id: string; at: Date | null }[]>`
+      SELECT id, branch_earliest(id, now(), now() + make_interval(days => ${EARLIEST_DAYS}::int)) at
+      FROM unnest(${branchIds}::uuid[]) id`;
+    return new Map(rows.flatMap((r) => (r.at ? [[r.id, r.at] as const] : [])));
   }
 
   /** Works without a maps provider: places come from where listed branches actually are. */
@@ -238,7 +289,7 @@ export class DirectoryService {
       },
     });
     if (!b?.branchs.length) throw notFound('Business');
-    const [extra, rating, reliability, payable] = await Promise.all([
+    const [extra, rating, reliability, payable, soon] = await Promise.all([
       this.db.$queryRaw<
         {
           id: string;
@@ -263,6 +314,7 @@ export class DirectoryService {
       }),
       reliabilityOf(this.db, id),
       flagOn(this.db, 'online_payments'),
+      this.earliest(b.branchs.map((br) => br.id)),
     ]);
     return {
       id: b.id,
@@ -314,6 +366,8 @@ export class DirectoryService {
               s.resource?.status === 'ACTIVE' ? s.resource.resourceServices.map((x) => x.serviceId) : [],
           })),
           policy: { bookingModes: x.modes, graceMinutes, cancellation },
+          timezone: br.timezone,
+          earliest: soon.get(br.id)?.toISOString() ?? null,
           payOnline: payable ? payRulesOf(x.rules).online : 'OFF',
           wait: publicWait(
             x.wait,

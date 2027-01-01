@@ -1,15 +1,16 @@
 'use client';
 import type { CategoryView, ListingView, Page } from '@kramik/shared';
-import { ACCESSIBILITY, BOOKING_MODES, SORTS } from '@kramik/shared/values';
+import { ACCESSIBILITY, BOOKING_MODES, DAY_PARTS, SORTS } from '@kramik/shared/values';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { SlidersHorizontal } from 'lucide-react';
+import { List, Map as MapIcon, SlidersHorizontal } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { money } from '@/lib/format';
+import { addDays, dayKey, money } from '@/lib/format';
 import { ListingCard } from './listing';
-import { PlacePicker, useSavedPlace } from './place-picker';
+import { PlacePicker, useAreas, useSavedPlace } from './place-picker';
 import { useT } from './providers';
+import { SketchMap } from './sketch-map';
 import { Button, Check, cn, Failure, Field, Select, Skeleton } from './ui';
 
 const FILTERS = [
@@ -23,10 +24,14 @@ const FILTERS = [
   'radiusKm',
   'mode',
   'accessibility',
+  'date',
+  'part',
 ];
 
 /** Sorts that compare distances, so they need a place. */
 const NEEDS_PLACE = ['nearest', 'fastest'];
+/** Shops can take appointments at most this many days ahead. */
+const FAR = 60;
 
 /** Filters live in the address, so results can be shared and Back works. The location does not: it stays on the device. */
 export function Explore({ category }: { category?: string }) {
@@ -35,6 +40,7 @@ export function Explore({ category }: { category?: string }) {
   const params = useSearchParams();
   const place = useSavedPlace();
   const [open, setOpen] = useState(false);
+  const [today] = useState(() => dayKey(Date.now(), 'Asia/Kolkata'));
   const get = (k: string) => params.get(k) ?? '';
   const show = (address: string) => window.history.replaceState(null, '', address);
   const set = (changes: Record<string, string>) => {
@@ -55,6 +61,9 @@ export function Explore({ category }: { category?: string }) {
     query.delete('radiusKm');
     if (NEEDS_PLACE.includes(get('sort'))) query.delete('sort');
   }
+  if (!get('date')) query.delete('part');
+  const onMap = get('view') === 'map';
+  const areas = useAreas(onMap);
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api<CategoryView[]>('/categories') });
   const q = useInfiniteQuery({
     queryKey: ['businesses', query.toString()],
@@ -133,6 +142,24 @@ export function Explore({ category }: { category?: string }) {
               checked={get('availableNow') === 'true'}
               onChange={(e) => set({ availableNow: e.target.checked ? 'true' : '' })}
             />
+            <Field
+              type="date"
+              label={t('freeOn')}
+              value={get('date')}
+              min={today}
+              max={addDays(today, FAR)}
+              onChange={(e) => set({ date: e.target.value, ...(!e.target.value && { part: '' }) })}
+            />
+            {get('date') && (
+              <Select label={t('partOfDay')} value={get('part')} onChange={change('part')}>
+                <option value="">{t('any')}</option>
+                {Object.keys(DAY_PARTS).map((p) => (
+                  <option key={p} value={p}>
+                    {t(`part_${p as keyof typeof DAY_PARTS}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
             {place && (
               <Select label={t('distance')} value={get('radiusKm') || '10'} onChange={change('radiusKm')}>
                 {[2, 5, 10, 25, 50].map((n) => (
@@ -186,18 +213,40 @@ export function Explore({ category }: { category?: string }) {
             <p role="status" className="text-muted-strong">
               {items && t('shown', { n: items.length })}
             </p>
-            <div className="w-52">
-              <Select
-                label={t('sort')}
-                value={place || !NEEDS_PLACE.includes(get('sort')) ? get('sort') || 'best' : 'best'}
-                onChange={change('sort')}
+            <div className="flex flex-wrap items-end gap-3">
+              <div
+                role="group"
+                aria-label={t('showAs')}
+                className="flex rounded-lg border border-control p-0.5"
               >
-                {SORTS.map((s) => (
-                  <option key={s} value={s} disabled={NEEDS_PLACE.includes(s) && !place}>
-                    {t(`sort_${s}`)}
-                  </option>
-                ))}
-              </Select>
+                {([false, true] as const).map((map) => {
+                  const Icon = map ? MapIcon : List;
+                  return (
+                    <Button
+                      key={String(map)}
+                      variant="ghost"
+                      className={cn('px-3', onMap === map && 'bg-brand-soft text-brand-dark')}
+                      aria-pressed={onMap === map}
+                      onClick={() => set({ view: map ? 'map' : '' })}
+                    >
+                      <Icon aria-hidden className="size-4" /> {t(map ? 'mapView' : 'listView')}
+                    </Button>
+                  );
+                })}
+              </div>
+              <div className="w-52">
+                <Select
+                  label={t('sort')}
+                  value={place || !NEEDS_PLACE.includes(get('sort')) ? get('sort') || 'best' : 'best'}
+                  onChange={change('sort')}
+                >
+                  {SORTS.map((s) => (
+                    <option key={s} value={s} disabled={NEEDS_PLACE.includes(s) && !place}>
+                      {t(`sort_${s}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </div>
           </div>
           {(!place || get('sort') === 'fastest') && (
@@ -216,10 +265,27 @@ export function Explore({ category }: { category?: string }) {
             ) : (
               <>
                 <h2 className="sr-only">{t('explore')}</h2>
+                {onMap && (
+                  <div className="mb-6">
+                    <SketchMap
+                      label={t('mapOf')}
+                      here={place}
+                      areas={areas}
+                      points={items.map((i, n) => ({
+                        id: i.id,
+                        lat: i.lat,
+                        lng: i.lng,
+                        n: n + 1,
+                        label: i.name,
+                        href: `/businesses/${i.id}`,
+                      }))}
+                    />
+                  </div>
+                )}
                 <ul className="divide-y divide-line border-y border-line">
-                  {items.map((i) => (
+                  {items.map((i, n) => (
                     <li key={i.id}>
-                      <ListingCard item={i} />
+                      <ListingCard item={i} n={onMap ? n + 1 : undefined} />
                     </li>
                   ))}
                 </ul>

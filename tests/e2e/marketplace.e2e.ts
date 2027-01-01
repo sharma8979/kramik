@@ -27,7 +27,9 @@ test('search, filter, open a business and come back', async ({ page }) => {
   await expect(card(page, 'Kanghi & Co. Barbers')).toBeVisible();
   await expect(card(page, 'Neem Street Salon')).toHaveCount(0);
 
-  await page.goto('/explore');
+  // Other tests add shops of their own elsewhere; by name of the area, only the demo ones are left.
+  await page.goto('/explore?q=Dwarka');
+  await expect(card(page, 'Aarogya Family Clinic')).toBeVisible();
   await page.getByLabel('Category').selectOption('salons');
   await expect(card(page, 'Aarogya Family Clinic')).toHaveCount(0);
   await page.getByLabel('Price up to').selectOption('10000');

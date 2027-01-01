@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BookingRow } from '@/components/booking/list-item';
 import { CategoryIcon, ListingCard } from '@/components/listing';
+import { InstallNote } from '@/components/install';
 import { PlacePicker, useSavedPlace } from '@/components/place-picker';
 import { useT } from '@/components/providers';
 import { Badge, Button, buttonClass, Failure, Field, Skeleton } from '@/components/ui';
@@ -192,6 +193,7 @@ export default function HomePage() {
           </ol>
         </div>
       </section>
+      <InstallNote />
       <div className="mx-auto grid max-w-6xl gap-12 px-4 py-14 sm:px-6 md:grid-cols-2 md:py-20">
         <section aria-labelledby="who" className="space-y-8">
           <h2 id="who" className="sr-only">

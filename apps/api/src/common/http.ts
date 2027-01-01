@@ -21,6 +21,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { map } from 'rxjs';
 import { z } from 'zod';
+import { observeRefusal, observeRequest } from './metrics';
 import { requestStats } from './stats';
 
 export interface Principal {
@@ -155,6 +156,7 @@ export class ErrorFilter implements ExceptionFilter {
     };
     if (e instanceof AppError) {
       status = e.status;
+      observeRefusal(e.code);
       error = { code: e.code, message: e.message, ...e.extra, traceId: req.traceId };
       if (e.extra.retryAfterSeconds) res.setHeader('Retry-After', e.extra.retryAfterSeconds);
       if (status >= 500) this.log.warn({ traceId: req.traceId, code: e.code }, e.message);
@@ -193,18 +195,11 @@ export const requestContext = (log: Logger) => (req: Request, res: Response, nex
   const started = performance.now();
   res.on('finish', () => {
     const ms = Math.round(performance.now() - started);
-    requestStats.add(ms, res.statusCode);
     // Route template only: concrete URLs may contain identifiers or search terms.
-    log.info(
-      {
-        traceId,
-        method: req.method,
-        route: (req.route as { path?: string } | undefined)?.path ?? 'unmatched',
-        status: res.statusCode,
-        ms,
-      },
-      'request',
-    );
+    const route = (req.route as { path?: string } | undefined)?.path ?? 'unmatched';
+    requestStats.add(ms, res.statusCode);
+    observeRequest(req.method, route, res.statusCode, ms);
+    log.info({ traceId, method: req.method, route, status: res.statusCode, ms }, 'request');
   });
   next();
 };

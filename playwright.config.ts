@@ -16,6 +16,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:3100',
     channel: 'chrome',
+    // A stored file from the test before must never answer. The tests about the app on the phone switch it on.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     actionTimeout: 30_000,
   },

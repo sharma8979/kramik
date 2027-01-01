@@ -3,7 +3,7 @@ import type { ListingView } from '@kramik/shared';
 import { Car, PawPrint, Scissors, Star, Stethoscope, TestTube, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { distance, hoursText, money } from '@/lib/format';
+import { dayAndTime, distance, hoursText, money } from '@/lib/format';
 import { useT } from './providers';
 import { Badge, buttonClass, cn } from './ui';
 
@@ -93,7 +93,16 @@ export function Wait({ wait }: { wait: ListingView['wait'] }) {
     </span>
   );
 }
-export function ListingCard({ item }: { item: ListingView }) {
+/** The first free appointment. The booking page works out the real choices. */
+export function Earliest({ at, timezone }: { at: string | null; timezone: string }) {
+  const { t, lang } = useT();
+  const [now] = useState(() => Date.now());
+  if (!at) return null;
+  return (
+    <span className="tabular-nums">{t('earliestAt', { at: dayAndTime(at, lang, timezone, now, t) })}</span>
+  );
+}
+export function ListingCard({ item, n }: { item: ListingView; n?: number }) {
   const { t, lang } = useT();
   const category = (lang === 'hi' && item.category.nameHi) || item.category.name;
   return (
@@ -111,6 +120,7 @@ export function ListingCard({ item }: { item: ListingView }) {
               href={`/businesses/${item.id}`}
               className="after:absolute after:inset-0 hover:text-brand-dark"
             >
+              {n && <span className="tabular-nums">{n}. </span>}
               {item.name}
             </Link>
           </h3>
@@ -132,6 +142,7 @@ export function ListingCard({ item }: { item: ListingView }) {
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-strong">
           {item.isDemo && <Badge tone="warn">{t('demo')}</Badge>}
           {item.categoryOpen ? <Wait wait={item.wait} /> : <span>{t('categoryLater')}</span>}
+          {item.categoryOpen && <Earliest at={item.earliest} timezone={item.timezone} />}
           {item.categoryOpen && (
             <Link
               href={`/book/${item.branchId}`}

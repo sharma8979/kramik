@@ -76,6 +76,7 @@ function Staff() {
   });
   const remove = useSave<PlatformStaffRow[]>(store);
   const [sure, setSure] = useState<string | null>(null);
+  const [reset, setReset] = useState<string | null>(null);
   return (
     <div className="space-y-6">
       <Load<PlatformStaffRow[]> path="/admin/staff" queryKey={['admin-staff']}>
@@ -90,11 +91,25 @@ function Staff() {
                       {name} {m.me && <Badge tone="brand">{t('you')}</Badge>}
                     </p>
                     <p className="text-sm text-muted-strong">
-                      {[t(`role_${m.role}`), m.phoneMasked, dateTime(m.since, lang, 'date')]
+                      {[
+                        t(`role_${m.role}`),
+                        m.phoneMasked,
+                        dateTime(m.since, lang, 'date'),
+                        t(m.secondStep ? 'stepIsOn' : 'stepIsOff'),
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
                   </div>
+                  {m.secondStep && !m.me && reset !== m.id && (
+                    <Button
+                      variant="ghost"
+                      aria-label={`${t('stepReset')}: ${name}`}
+                      onClick={() => setReset(m.id)}
+                    >
+                      {t('stepReset')}
+                    </Button>
+                  )}
                   {sure === m.id ? (
                     <>
                       <Button
@@ -115,6 +130,18 @@ function Staff() {
                     >
                       {t('removeRole')}
                     </Button>
+                  )}
+                  {reset === m.id && (
+                    <div className="w-full">
+                      <ReasonForm
+                        note={t('stepResetNote')}
+                        path={`/admin/staff/${m.id}/second-step/reset`}
+                        body={() => ({})}
+                        submit={t('stepReset')}
+                        refresh={[['admin-staff']]}
+                        onClose={() => setReset(null)}
+                      />
+                    </div>
                   )}
                 </li>
               );

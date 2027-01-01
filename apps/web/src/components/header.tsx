@@ -2,9 +2,12 @@
 import { Building2, CalendarCheck, Home, Search, Shield, User, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { api } from '@/lib/api';
 import { useMe, useOnline, useParty } from '@/lib/hooks';
 import { LANG_COOKIE } from '@/lib/i18n';
+import { languageChanged, useNewVersion } from '@/lib/pwa';
+import { dropSnapshots } from '@/lib/snapshot';
 import { MessageBell } from './notices';
 import { useT } from './providers';
 import { buttonClass, cn } from './ui';
@@ -12,8 +15,13 @@ import { buttonClass, cn } from './ui';
 export function Header() {
   const { t, lang } = useT();
   const { data: me, isPending } = useMe();
-  const { guest } = useParty();
+  const { guest, known, ready } = useParty();
+  // The session ended elsewhere, or by itself. What was kept for offline use ends with it.
+  useEffect(() => {
+    if (ready && !known) dropSnapshots();
+  }, [ready, known]);
   const online = useOnline();
+  const newer = useNewVersion();
   const path = usePathname();
   const router = useRouter();
   const links = [
@@ -40,6 +48,7 @@ export function Header() {
     // Remember the choice for the next device. The cookie already applies here, so a failure can be ignored.
     if (me) void api('/me', 'PATCH', { language: v }).catch(() => undefined);
     else if (guest) void api('/notification-preferences', 'PATCH', { language: v }).catch(() => undefined);
+    languageChanged();
     router.refresh();
   };
   // The lobby screen shows tokens to a whole room, so it has no menu and no personal links.
@@ -99,6 +108,21 @@ export function Header() {
           className="flex items-center justify-center gap-2 bg-warn-soft px-4 py-2 text-sm text-warn-ink"
         >
           <WifiOff aria-hidden className="size-4 shrink-0" /> {t('offline')}
+        </p>
+      )}
+      {newer && (
+        <p
+          role="status"
+          className="flex flex-wrap items-center justify-center gap-x-3 bg-brand-soft px-4 py-1 text-sm text-brand-dark"
+        >
+          {t('newVersion')}
+          <button
+            type="button"
+            className="min-h-11 px-2 font-medium underline underline-offset-4"
+            onClick={() => window.location.reload()}
+          >
+            {t('reload')}
+          </button>
         </p>
       )}
       <nav

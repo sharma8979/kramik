@@ -2,7 +2,7 @@
 
 Less waiting. More living. A local-services marketplace with booking and live queues, for India.
 
-**In development.** Working today: search and business pages, booking for a fixed time or the live queue, live tracking, check-in and service PIN, starting and finishing, reminders, the waiting-room screen, drop-off work, the provider's queue and calendar, provider registration and set-up, admin review, sign-in and roles, payment at the shop, simulated online payment, refunds and receipts, reviews, complaints, reports, and the administrator's pages. SMS, online payment and maps have no real provider. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
+**In development.** Working today: search and business pages, booking for a fixed time or the live queue, live tracking, check-in and service PIN, starting and finishing, reminders, the waiting-room screen, drop-off work, the provider's queue and calendar, provider registration and set-up, admin review, sign-in and roles, payment at the shop, simulated online payment, refunds and receipts, reviews, complaints, reports, and the administrator's pages. It can be installed on a phone. SMS, online payment and maps have no real provider. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
 
 ## Requirements
 
@@ -76,6 +76,12 @@ Development only. No SMS is sent: the sign-in page shows the code. All seeded bu
 
 The shop is open from 9:00 to 21:00 India time. Outside those hours you can still book a later time.
 
+## Install it on a phone
+
+At the bottom of the home page, **Keep Kramik on your phone** has an **Install** button, or says where your browser hides it. On an iPhone: **Share → Add to Home Screen**. This needs HTTPS, or `localhost` on the same computer. Without a connection the app shows the last known state of open bookings and nothing else.
+
+`pnpm icons` draws the icons again after a change to `icon.svg`.
+
 ## Checks
 
 | Command                                            | What it does                                                                                                 |
@@ -84,6 +90,7 @@ The shop is open from 9:00 to 21:00 India time. Outside those hours you can stil
 | `pnpm test:unit`                                   | Domain rules, contracts and configuration                                                                    |
 | `pnpm test:integration`                            | Real PostgreSQL and Redis. Resets `kramik_test` only                                                         |
 | `pnpm build`, then `pnpm test:e2e`                 | Browser tests on the production build. Needs Chrome, and ports 3100 and 4100 free. Resets `kramik_test` only |
+| `pnpm test:load`                                   | Speed, a race for one place and a killed worker, on `kramik_test`. Needs port 4180 free                      |
 
 Do not run the integration and browser suites together: they share the test database.
 
@@ -91,7 +98,7 @@ Do not run the integration and browser suites together: they share the test data
 
 Uploaded documents and photos are stored in `STORAGE_DIR`, by default `.storage`, which Git ignores.
 
-Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. Real browser push is free: run `pnpm keys:push`, add the two keys to `.env` and set `PUSH_ADAPTER=webpush`. No real SMS, map, payment or storage provider is integrated, so neither can start in those environments yet.
+Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. Administrators of Kramik need a second code from an authenticator app there (`STAFF_SECOND_STEP`), and uploads a virus scanner (`SCAN_ADAPTER=clamd`). Real browser push is free: run `pnpm keys:push`, add the two keys to `.env` and set `PUSH_ADAPTER=webpush`. No real SMS, map, payment or storage provider is integrated, so neither can start in those environments yet.
 
 ## Whole stack in containers
 
@@ -104,6 +111,7 @@ Stop `pnpm dev` first, since both use ports 3100 and 4100. Migrations run automa
 ## Documentation
 
 - [Implementation status](IMPLEMENTATION_STATUS.md): checklist, evidence and next steps
-- [Specifications](docs/specs/): the master prompt and the seven product and design documents
+- Specifications: the master prompt and the seven product and design documents are not part of this repository
 - [Architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [database](docs/DATABASE.md)
 - [API and routes](docs/API.md), [booking states and queue](docs/STATE_AND_QUEUE.md), [testing](docs/TESTING.md)
+- [Running Kramik](docs/OPERATIONS.md): monitoring, alerts and restarts; [speed and recovery](docs/PERFORMANCE.md)

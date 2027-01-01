@@ -437,7 +437,7 @@ export class OperationsController {
     await this.access.requirePlatform(p.userId, 'platform.settings');
     const rows = await this.db.membership.findMany({
       where: { status: 'ACTIVE', role: { scope: 'PLATFORM' } },
-      include: { role: true, user: true },
+      include: { role: true, user: { include: { secondStep: true } } },
       orderBy: { createdAt: 'asc' },
     });
     return rows.map((m) => ({
@@ -447,6 +447,7 @@ export class OperationsController {
       role: m.role.key as PlatformStaffRow['role'],
       me: m.userId === p.userId,
       since: m.createdAt.toISOString(),
+      secondStep: !!m.user.secondStep?.confirmedAt,
     }));
   }
   @Post('staff')
@@ -510,6 +511,43 @@ export class OperationsController {
         targetType: 'user',
         targetId: m.userId,
         changes: { role: m.role.key },
+        traceId,
+      });
+    });
+    return this.staff(p);
+  }
+
+  /** For someone who lost their phone. They set up a new app at the next sign-in. */
+  @Post('staff/:id/second-step/reset')
+  @HttpCode(200)
+  @Contract({ body: reasonInput, response: z.array(platformStaffRow) })
+  async resetSecondStep(
+    @CurrentUser() p: Principal,
+    @TraceId() traceId: string,
+    @Param('id', IdParam) id: string,
+    @Body(new Zod(reasonInput)) { reason }: Q<typeof reasonInput>,
+  ) {
+    await this.access.requirePlatform(p.userId, 'platform.settings');
+    const m = await this.db.membership.findFirst({
+      where: { id, status: 'ACTIVE', role: { scope: 'PLATFORM' } },
+    });
+    if (!m) throw notFound('Role');
+    // Otherwise a stolen session could take the protection off its own account.
+    if (m.userId === p.userId) throw new AppError('CONFLICT', 'Ask another administrator to do this for you');
+    await withTx(this.db, async (tx) => {
+      const { count } = await tx.secondStep.deleteMany({ where: { userId: m.userId } });
+      if (!count) throw new AppError('CONFLICT', 'This person has no authenticator app set up');
+      // Whoever has the lost phone may still be signed in on it.
+      await tx.authSession.updateMany({
+        where: { userId: m.userId, revokedAt: null },
+        data: { revokedAt: new Date(), revokeReason: 'second_step_reset' },
+      });
+      await audit(tx, {
+        actorId: p.userId,
+        action: 'auth.second_step_reset',
+        targetType: 'user',
+        targetId: m.userId,
+        reason,
         traceId,
       });
     });

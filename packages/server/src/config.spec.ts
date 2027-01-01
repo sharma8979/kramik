@@ -19,6 +19,8 @@ it.each(['production', 'staging'])('refuses simulators, placeholder secrets and 
   expect(run).toThrow(/simulator/);
   expect(run).toThrow(/placeholder secret/);
   expect(run).toThrow(/https/);
+  expect(run).toThrow(/SCAN_ADAPTER/);
+  expect(run).toThrow(/STAFF_SECOND_STEP must be required/);
 });
 it('names bad variables without echoing values', () => {
   try {

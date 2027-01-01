@@ -38,8 +38,18 @@ Payments follow the same path. `PaymentGateway` in `packages/server/src/gateway.
 
 The worker leaves a sign of life in `system_signals` every 15 seconds. The administrator’s System page and the warnings on the overview read it.
 
-PostgreSQL is the source of truth. Uploaded files go through `StorageAdapter`; only a local-folder adapter exists. Redis holds rate limits, queues and the development message list.
+PostgreSQL is the source of truth. Uploaded files go through a virus scan (`scan.ts`: ClamAV, or a stand-in during development) and then through `StorageAdapter`; only a local-folder adapter exists. If the scanner does not answer, uploads are refused. Redis holds rate limits, queues and the development message list.
+
+## On the phone
+
+Kramik can be installed from the browser. `public/sw.js` keeps the files of the current version and one offline page. It never stores an answer of the API or a page with somebody's data. The offline page shows what `lib/snapshot.ts` last wrote down about open bookings: shop, token, time and status, for 24 hours. There is no name, number or PIN in it, and it is deleted on signing out and when the session has ended.
+
+A new version is announced with a button. Nothing reloads by itself, because somebody may be typing.
+
+## Maps
+
+No map provider is connected. `components/sketch-map.tsx` draws shops and the names of areas at their real positions, without streets, and says so. Directions open in the phone's own map app. A real provider would replace this one component.
 
 ## Not built yet
 
-Real SMS, payment, map and storage adapters, and the installable offline app. `public/sw.js` only receives push messages. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
+Real SMS, payment, map and storage adapters. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).

@@ -23,4 +23,8 @@ export function proxy(req: NextRequest) {
   res.headers.set('content-security-policy', csp);
   return res;
 }
-export const config = { matcher: [{ source: '/((?!api/|_next/static|_next/image|icon.svg).*)' }] };
+export const config = {
+  matcher: [
+    { source: '/((?!api/|_next/static|_next/image|icon|apple-touch-icon.png|sw.js|manifest.webmanifest).*)' },
+  ],
+};

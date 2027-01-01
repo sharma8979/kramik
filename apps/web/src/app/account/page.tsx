@@ -4,14 +4,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { SecondStepCard } from '@/components/admin/second-step';
 import { ListingCard } from '@/components/listing';
 import { MyData, TimeSavedNote } from '@/components/my-data';
+import { useSavedPlace } from '@/components/place-picker';
 import { useT } from '@/components/providers';
 import { turnOffPush } from '@/lib/push';
+import { dropSnapshots } from '@/lib/snapshot';
 import { Alert, Badge, Button, Failure, Field, SignInPrompt, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { deviceName } from '@/lib/format';
 import { useMe } from '@/lib/hooks';
+import { usePlace } from '@/lib/place';
 import type { Key } from '@/lib/i18n';
 
 function Profile({ me }: { me: Me }) {
@@ -227,6 +231,31 @@ function SavedBusinesses() {
     </section>
   );
 }
+/** Areas searched before. They are kept on this device only, so Kramik never learns where somebody lives. */
+function SavedPlaces() {
+  const { t } = useT();
+  useSavedPlace();
+  const { recent, forget } = usePlace();
+  if (!recent.length) return null;
+  return (
+    <section aria-labelledby="places">
+      <h2 id="places" className="text-xl font-medium">
+        {t('savedAreas')}
+      </h2>
+      <p className="mt-1 mb-3 text-muted-strong">{t('savedAreasNote')}</p>
+      <ul className="divide-y divide-line border-y border-line">
+        {recent.map((r) => (
+          <li key={r.label} className="flex items-center justify-between gap-4 py-2">
+            {r.label}
+            <Button variant="ghost" aria-label={`${t('forget')}: ${r.label}`} onClick={() => forget(r.label)}>
+              {t('forget')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 export default function AccountPage() {
   const { t, err } = useT();
   const me = useMe();
@@ -240,10 +269,11 @@ export default function AccountPage() {
     },
     onSuccess: () => {
       // Private data must not outlive the session. "me" becomes signed out at once, without a refetch.
+      dropSnapshots();
       qc.setQueryData(['me'], null);
       qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
       router.replace('/');
-    }, // private data must not outlive the session
+    },
   });
   return (
     <div className="mx-auto max-w-2xl space-y-12 px-4 py-10 sm:px-6 md:py-14">
@@ -269,7 +299,9 @@ export default function AccountPage() {
           <Profile me={me.data} />
           <People />
           <SavedBusinesses />
+          <SavedPlaces />
           <Devices />
+          <SecondStepCard />
           <MyData me={me.data} />
           <Link href="/support" className="inline-flex min-h-11 items-center underline underline-offset-4">
             {t('support')}

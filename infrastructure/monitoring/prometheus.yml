@@ -1,0 +1,7 @@
+# Example for a Prometheus inside the private network. Put the value of METRICS_TOKEN into the credentials file.
+global: { scrape_interval: 30s }
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: kramik-api
+    authorization: { credentials_file: /etc/prometheus/kramik-token }
+    static_configs: [{ targets: ['api:4100'] }]

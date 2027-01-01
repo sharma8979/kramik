@@ -5,6 +5,8 @@ export const ERROR_STATUS = {
   SESSION_EXPIRED: 401,
   /** Signed in too long ago for something this important. */
   SIGN_IN_AGAIN: 403,
+  /** People who run Kramik also enter a code from an authenticator app. */
+  SECOND_STEP_REQUIRED: 403,
   PAYMENT_REQUIRED: 402,
   FORBIDDEN: 403,
   CSRF_REJECTED: 403,

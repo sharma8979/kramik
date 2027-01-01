@@ -5,6 +5,7 @@ import { CONFIG } from '../../common/tokens';
 import { GUEST_OK, IS_PUBLIC, type AppRequest } from '../../common/http';
 import { cookieNames } from './auth.controller';
 import { AuthService } from './auth.service';
+import { SecondStepService } from './second-step.service';
 
 /** Global: every route requires a session unless explicitly marked @Public(). */
 @Injectable()
@@ -12,6 +13,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
+    private readonly steps: SecondStepService,
     @Inject(CONFIG) private readonly config: Config,
   ) {}
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -31,6 +33,9 @@ export class AuthGuard implements CanActivate {
       return true;
     }
     req.principal = await this.auth.authenticate(typeof token === 'string' ? token : undefined);
+    // The template the route was declared with. The address itself can be written in many ways.
+    if ((req.route as { path: string }).path.startsWith('/api/v1/admin'))
+      await this.steps.require(req.principal);
     return true;
   }
 }

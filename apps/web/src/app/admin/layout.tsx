@@ -2,6 +2,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { SecondStepGate } from '@/components/admin/second-step';
 import { Gate } from '@/components/provider/common';
 import { useT } from '@/components/providers';
 import { NoAccess, SideNav, Skeleton } from '@/components/ui';
@@ -52,7 +53,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14">
       <Gate next="/admin">
-        <Shell>{children}</Shell>
+        <SecondStepGate>
+          <Shell>{children}</Shell>
+        </SecondStepGate>
       </Gate>
     </div>
   );

@@ -37,6 +37,14 @@ const schema = z.object({
   PAYMENT_ADAPTER: adapter,
   STORAGE_ADAPTER: adapter,
   STORAGE_DIR: z.string().min(1).default('.storage'),
+  /** Checks uploaded files for malware: `clamd` is ClamAV's daemon. */
+  SCAN_ADAPTER: z.enum(['dev', 'clamd']).default('dev'),
+  CLAMD_HOST: z.string().default('127.0.0.1'),
+  CLAMD_PORT: int(3310),
+  /** Asks people who run Kramik for a code from an authenticator app. Always required when deployed. */
+  STAFF_SECOND_STEP: z.enum(['optional', 'required']).default('optional'),
+  /** Opens /metrics to a monitoring system that sends it. Without it the address does not exist. */
+  METRICS_TOKEN: z.string().min(32).optional(),
 });
 export type Config = z.infer<typeof schema> & { deployed: boolean };
 
@@ -61,6 +69,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'MAPS_ADAPTER',
       'PAYMENT_ADAPTER',
       'STORAGE_ADAPTER',
+      'SCAN_ADAPTER',
     ] as const)
       if (c[k] === 'dev') problems.push(`${k} is a development simulator`);
     const secrets = [c.SESSION_SECRET, c.OTP_SECRET, c.PIN_SECRET, c.PAYMENT_WEBHOOK_SECRET];
@@ -68,6 +77,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (new Set(secrets).size !== secrets.length) problems.push('secrets must be distinct');
     if (!c.APP_URL.startsWith('https://') || c.CORS_ORIGINS.some((o) => !o.startsWith('https://')))
       problems.push('APP_URL and CORS_ORIGINS must use https');
+    if (c.STAFF_SECOND_STEP !== 'required') problems.push('STAFF_SECOND_STEP must be required');
+    if (c.METRICS_TOKEN && /dev-only|change-me/i.test(c.METRICS_TOKEN))
+      problems.push('METRICS_TOKEN is a placeholder');
     if (c.DATABASE_URL.includes('kramik_local_only')) problems.push('DATABASE_URL uses the local password');
     if (problems.length) throw new Error(`Refusing to start in ${c.APP_ENV}: ${problems.join('; ')}`);
   }

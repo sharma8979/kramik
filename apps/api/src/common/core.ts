@@ -6,7 +6,9 @@ import {
   createLogger,
   createPush,
   createRedis,
+  createScanner,
   createSms,
+  scannedStorage,
   type Config,
   type Db,
   type Gateway,
@@ -46,7 +48,11 @@ export class CoreModule implements OnApplicationShutdown {
         { provide: SMS, inject: [REDIS], useFactory: (r: Redis): SmsAdapter => createSms(config, r) },
         { provide: PUSH, inject: [REDIS], useFactory: (r: Redis): PushAdapter => createPush(config, r) },
         { provide: GATEWAY, inject: [REDIS], useFactory: (r: Redis): Gateway => createGateway(config, r) },
-        { provide: STORAGE, useFactory: (): StorageAdapter => createLocalStorage(config.STORAGE_DIR) },
+        {
+          provide: STORAGE,
+          useFactory: (): StorageAdapter =>
+            scannedStorage(createLocalStorage(config.STORAGE_DIR), createScanner(config)),
+        },
         AccessService,
       ],
       exports: [CONFIG, DB, REDIS, LOGGER, SMS, PUSH, STORAGE, GATEWAY, AccessService],

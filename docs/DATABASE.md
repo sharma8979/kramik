@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 63 models. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql), [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql), [0004_booking_and_queue](../prisma/migrations/0004_booking_and_queue/migration.sql), [0005_public_wait](../prisma/migrations/0005_public_wait/migration.sql), [0006_service_and_messages](../prisma/migrations/0006_service_and_messages/migration.sql) and [0007_money_and_trust](../prisma/migrations/0007_money_and_trust/migration.sql).
+PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 64 models. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql), [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql), [0004_booking_and_queue](../prisma/migrations/0004_booking_and_queue/migration.sql), [0005_public_wait](../prisma/migrations/0005_public_wait/migration.sql), [0006_service_and_messages](../prisma/migrations/0006_service_and_messages/migration.sql), [0007_money_and_trust](../prisma/migrations/0007_money_and_trust/migration.sql), [0008_earliest_and_second_step](../prisma/migrations/0008_earliest_and_second_step/migration.sql) and [0009_keep_function_plans](../prisma/migrations/0009_keep_function_plans/migration.sql).
 
 ```mermaid
 erDiagram
@@ -56,13 +56,16 @@ The diagram shows the main relations only. The schema file is authoritative.
 
 These SQL functions are the only source for their answers:
 
-| Function                             | Answers                                                       |
-| ------------------------------------ | ------------------------------------------------------------- |
-| `effective_policy_id(branch)`        | The rules in force                                            |
-| `branch_open_at(branch, time)`       | Whether a branch is open, counting closures and its time zone |
-| `branch_modes(branch)`               | The booking kinds that both the branch and its category allow |
-| `branch_windows(branch, from, to)`   | Opening times as real moments, for each local day             |
-| `branch_wait(branch, stale seconds)` | The public wait, or nothing when the queue is not being run   |
+| Function                                   | Answers                                                                                                           |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `effective_policy_id(branch)`              | The rules in force                                                                                                |
+| `branch_open_at(branch, time)`             | Whether a branch is open, counting closures and its time zone                                                     |
+| `branch_modes(branch)`                     | The booking kinds that both the branch and its category allow                                                     |
+| `branch_windows(branch, from, to)`         | Opening times as real moments, for each local day                                                                 |
+| `branch_wait(branch, stale seconds)`       | The public wait, or nothing when the queue is not being run                                                       |
+| `branch_earliest(branch, from, to, staff)` | The first appointment somebody could have, by opening hours, shifts, time off, bookings, holds and the live queue |
+
+Write functions that call each other in `plpgsql`, not in `sql`. Inside another function, a `sql` one is planned again on every call; that made search ten times slower.
 
 Code that changes bookings, the queue or a branch's set-up locks the branch row first. See [STATE_AND_QUEUE.md](STATE_AND_QUEUE.md).
 

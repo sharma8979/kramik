@@ -11,7 +11,8 @@ import { LANG_COOKIE, type Lang } from '@/lib/i18n';
 export const metadata: Metadata = {
   title: { default: 'Kramik: less waiting, more living', template: '%s | Kramik' },
   description: 'Book a turn at nearby local services and follow the queue from home.',
-  icons: '/icon.svg',
+  icons: { icon: '/icon.svg', apple: '/apple-touch-icon.png' },
+  appleWebApp: { title: 'Kramik', capable: true },
 };
 export const viewport: Viewport = { themeColor: '#2563EB', width: 'device-width', initialScale: 1 };
 

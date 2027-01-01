@@ -442,8 +442,8 @@ export const strings = {
   followTurn: ['Follow your turn', 'अपनी बारी देखें'],
   arriveNote: ['When you arrive, tell the shop your token number.', 'पहुँचने पर दुकान को अपना टोकन नंबर बताएँ।'],
   keepOpen: [
-    'Reminder messages are not available yet. Keep this page open to see when you are called.',
-    'याद दिलाने वाले संदेश अभी उपलब्ध नहीं हैं। बुलावा देखने के लिए यह पेज खुला रखें।',
+    'Keep this page open to see when you are called. Under Messages you choose when to be reminded.',
+    'बुलावा देखने के लिए यह पेज खुला रखें। कब याद दिलाया जाए, यह आप संदेश में चुनते हैं।',
   ],
   addCalendar: ['Add to calendar', 'कैलेंडर में जोड़ें'],
   share: ['Share', 'साझा करें'],
@@ -1785,6 +1785,264 @@ export const strings = {
   addRoleHint: ['The person must have signed in to Kramik once.', 'व्यक्ति एक बार Kramik में साइन इन कर चुके हों।'],
   removeRole: ['Take the role away', 'भूमिका हटाएँ'],
   removeRoleSure: ['Yes, take it away', 'हाँ, हटाएँ'],
+
+  // app on the phone, and offline
+  offlineTitle: ['No connection', 'कनेक्शन नहीं है'],
+  offlineBody: [
+    'This page needs the internet. We open it again as soon as you are back online.',
+    'इस पेज के लिए इंटरनेट चाहिए। कनेक्शन आते ही यह फिर खुलेगा।',
+  ],
+  lastKnown: ['Last known on this phone', 'इस फ़ोन पर आखिरी जानकारी'],
+  lastKnownNote: [
+    'This is not live. Your turn may have moved since. If it was close, go to the shop or call them.',
+    'यह लाइव नहीं है। आपकी बारी बदल चुकी हो सकती है। अगर बारी पास थी, तो दुकान जाएँ या फ़ोन करें।',
+  ],
+  lastKnownAt: ['As of', 'इस समय की'],
+  bookedTime: ['Booked for', 'बुकिंग का समय'],
+  newVersion: ['Kramik has been updated.', 'Kramik अपडेट हो गया है।'],
+  reload: ['Reload', 'फिर से लोड करें'],
+  installTitle: ['Keep Kramik on your phone', 'Kramik को फ़ोन पर रखें'],
+  installBody: [
+    'It opens like an app. Nothing to download from a store, and you can remove it any time.',
+    'यह ऐप की तरह खुलता है। स्टोर से कुछ डाउनलोड नहीं करना, और जब चाहें हटा सकते हैं।',
+  ],
+  installButton: ['Install', 'इंस्टॉल करें'],
+  installIos: [
+    'In Safari, tap Share, then “Add to Home Screen”.',
+    'Safari में शेयर दबाएँ, फिर “Add to Home Screen” चुनें।',
+  ],
+  installMenu: [
+    'Open your browser’s menu and choose “Install app” or “Add to Home screen”.',
+    'ब्राउज़र का मेनू खोलें और “Install app” या “Add to Home screen” चुनें।',
+  ],
+
+  // information pages
+  about: ['How it works', 'यह कैसे काम करता है'],
+  aboutLead: [
+    'Kramik lets you wait somewhere else. You take a place in the queue of a local shop from home and come when it is nearly your turn.',
+    'Kramik से आप कहीं और रहकर इंतज़ार कर सकते हैं। घर से ही पास की दुकान की कतार में जगह लें और बारी आने से थोड़ा पहले पहुँचें।',
+  ],
+  about1: ['Find a shop', 'दुकान खोजें'],
+  about1b: [
+    'Search by service, name or area. You see prices, hours, reviews and, while the shop runs its queue, the wait right now.',
+    'सेवा, नाम या इलाके से खोजें। आपको कीमत, समय, समीक्षाएँ और कतार चालू होने पर अभी का इंतज़ार दिखता है।',
+  ],
+  about2: ['Book a time, or join now', 'समय बुक करें या अभी जुड़ें'],
+  about2b: [
+    'Before you confirm, you see the price, how long it takes and what cancelling costs. A chosen time is kept for you for three minutes while you decide.',
+    'पुष्टि से पहले आपको कीमत, लगने वाला समय और रद्द करने का शुल्क दिखता है। चुना हुआ समय तीन मिनट तक आपके लिए रोका जाता है।',
+  ],
+  about3: ['Follow your turn', 'अपनी बारी देखें'],
+  about3b: [
+    'The page shows a range, not an exact minute, because visits take different times. When we cannot tell, the page says so.',
+    'पेज एक सीमा दिखाता है, पक्का मिनट नहीं, क्योंकि हर सेवा में अलग समय लगता है। जब हम नहीं बता सकते, तो पेज यही कहता है।',
+  ],
+  about4: ['Arrive', 'पहुँचें'],
+  about4b: [
+    'Scan the code at the shop or tell the staff. Arriving early does not move you ahead of others.',
+    'दुकान पर कोड स्कैन करें या स्टाफ़ को बताएँ। जल्दी पहुँचने से आप दूसरों से आगे नहीं होते।',
+  ],
+  about5: ['Start with your PIN', 'अपने पिन से शुरू करें'],
+  about5b: [
+    'When it is your turn, your phone shows six digits. Tell them to the person serving you. So nobody can start a visit without you.',
+    'बारी आने पर आपके फ़ोन पर छह अंक दिखते हैं। सेवा देने वाले को बताएँ। इस तरह आपके बिना कोई सेवा शुरू नहीं कर सकता।',
+  ],
+  about6: ['Pay and review', 'भुगतान और समीक्षा'],
+  about6b: [
+    'Pay at the shop, or online where it is offered. After a finished visit you can leave one review. Shops cannot remove a bad one.',
+    'दुकान पर भुगतान करें, या जहाँ सुविधा हो वहाँ ऑनलाइन। सेवा पूरी होने पर आप एक समीक्षा दे सकते हैं। दुकान खराब समीक्षा नहीं हटा सकती।',
+  ],
+  about7: ['If something goes wrong', 'अगर कुछ गड़बड़ हो'],
+  about7b: [
+    'Running late, another time and cancelling are on your booking page. For everything else, write to support.',
+    'देर होना, दूसरा समय और रद्द करना आपकी बुकिंग के पेज पर है। बाकी सब के लिए सहायता को लिखें।',
+  ],
+  biz1: ['One queue for everyone', 'सबके लिए एक कतार'],
+  biz1b: [
+    'People who book online, scan your poster or walk in are in the same list, in fair order. Appointments keep their time.',
+    'ऑनलाइन बुक करने वाले, पोस्टर स्कैन करने वाले और सीधे आने वाले, सब एक ही सूची में सही क्रम से रहते हैं। अपॉइंटमेंट का समय नहीं बदलता।',
+  ],
+  biz2: ['See the day at a glance', 'पूरा दिन एक नज़र में'],
+  biz2b: [
+    'Who is waiting, who is being served and who is next, for each person on your team. It works on a phone or a tablet.',
+    'कौन इंतज़ार में है, किसकी सेवा चल रही है और अगला कौन है, टीम के हर व्यक्ति के लिए। फ़ोन या टैबलेट पर चलता है।',
+  ],
+  biz3: ['Your rules', 'आपके नियम'],
+  biz3b: [
+    'You set prices, hours, breaks, how long to wait for someone who was called, and what a late cancellation costs.',
+    'कीमत, समय, ब्रेक, बुलाने के बाद कितनी देर रुकना है और देर से रद्द करने का शुल्क आप तय करते हैं।',
+  ],
+  biz4: ['A screen for the waiting room', 'प्रतीक्षा कक्ष के लिए स्क्रीन'],
+  biz4b: [
+    'Any screen with a browser can show the tokens being called. It shows numbers only, no names.',
+    'ब्राउज़र वाली कोई भी स्क्रीन बुलाए गए टोकन दिखा सकती है। सिर्फ़ नंबर दिखते हैं, नाम नहीं।',
+  ],
+  biz5: ['Drop-off work', 'छोड़कर जाने वाला काम'],
+  biz5b: [
+    'For repairs and similar work: stages, a price the customer agrees to first, and collection with a PIN.',
+    'मरम्मत जैसे काम के लिए: चरण, ग्राहक की मंज़ूरी के बाद कीमत और पिन से वापसी।',
+  ],
+  biz6: ['Checked before listing', 'दिखाने से पहले जाँच'],
+  biz6b: [
+    'We look at your documents before your shop appears in search. Clinics are not open yet, because they need checks of their own.',
+    'खोज में आने से पहले हम आपके दस्तावेज़ देखते हैं। क्लिनिक अभी नहीं खुले हैं, क्योंकि उनके लिए अलग जाँच चाहिए।',
+  ],
+  biz7: ['What it costs', 'खर्च'],
+  biz7b: [
+    'There are no fees in this version. If that ever changes, you will be asked first.',
+    'इस संस्करण में कोई शुल्क नहीं है। अगर कभी बदला, तो पहले आपसे पूछा जाएगा।',
+  ],
+  legalDraft: [
+    'Draft. It describes how the software works today and still has to be checked by a lawyer. It is not a legal document yet.',
+    'मसौदा। इसमें बताया गया है कि सॉफ़्टवेयर आज कैसे काम करता है। वकील की जाँच बाकी है। यह अभी कानूनी दस्तावेज़ नहीं है।',
+  ],
+  terms: ['Terms', 'शर्तें'],
+  termsLead: [
+    'What you can expect from Kramik, from the shop and from yourself.',
+    'Kramik, दुकान और आपसे क्या अपेक्षा है।',
+  ],
+  terms1: ['Who provides the service', 'सेवा कौन देता है'],
+  terms1b: [
+    'The shop does. Kramik manages the booking and the queue.',
+    'सेवा दुकान देती है। Kramik बुकिंग और कतार संभालता है।',
+  ],
+  terms2: ['Estimates', 'अनुमान'],
+  terms2b: [
+    'Waiting times are estimates and can change at any moment. They are not a promise.',
+    'इंतज़ार का समय अनुमान है और कभी भी बदल सकता है। यह वादा नहीं है।',
+  ],
+  terms3: ['Your booking', 'आपकी बुकिंग'],
+  terms3b: [
+    'The price, the time and the rules you accepted stay with your booking, even if the shop changes them later.',
+    'जो कीमत, समय और नियम आपने माने, वे आपकी बुकिंग के साथ रहते हैं, भले ही दुकान बाद में उन्हें बदल दे।',
+  ],
+  terms4: ['Being late or not coming', 'देर होना या न आना'],
+  terms4b: [
+    'After you are called, the shop waits for the time shown on your page. Then it may give the place to the next person. A fee can apply only if you saw it before booking.',
+    'बुलाने के बाद दुकान आपके पेज पर दिखे समय तक रुकती है। फिर जगह अगले व्यक्ति को दी जा सकती है। शुल्क तभी लग सकता है जब वह बुकिंग से पहले दिखाया गया हो।',
+  ],
+  terms5: ['Money', 'पैसा'],
+  terms5b: [
+    'Refunds follow the rules accepted with the booking. If the shop cancels, everything paid online goes back.',
+    'वापसी बुकिंग के साथ माने गए नियमों से होती है। दुकान रद्द करे तो ऑनलाइन दिया पूरा पैसा लौटता है।',
+  ],
+  terms6: ['Reviews', 'समीक्षाएँ'],
+  terms6b: [
+    'Reviews come from finished visits. They are hidden only for listed reasons, such as abuse or private information. A low rating is not a reason.',
+    'समीक्षाएँ पूरी हुई सेवाओं से आती हैं। इन्हें सिर्फ़ तय कारणों से छिपाया जाता है, जैसे गाली या निजी जानकारी। कम रेटिंग कारण नहीं है।',
+  ],
+  terms7: ['Emergencies', 'आपात स्थिति'],
+  terms7b: [
+    'Kramik is not for emergencies. Call 112 or go to the nearest hospital.',
+    'Kramik आपात स्थिति के लिए नहीं है। 112 पर कॉल करें या नज़दीकी अस्पताल जाएँ।',
+  ],
+  privacy: ['Privacy', 'निजता'],
+  privacyLead: [
+    'What Kramik knows about you, who sees it and how you remove it.',
+    'Kramik आपके बारे में क्या जानता है, कौन देखता है और आप इसे कैसे हटाते हैं।',
+  ],
+  priv1: ['What is stored', 'क्या रखा जाता है'],
+  priv1b: [
+    'Your mobile number, and your name and email if you give them. Your bookings, payments, reviews, messages and complaints. No medical details, card numbers or UPI PINs.',
+    'आपका मोबाइल नंबर, और नाम व ईमेल अगर आप दें। आपकी बुकिंग, भुगतान, समीक्षाएँ, संदेश और शिकायतें। कोई मेडिकल जानकारी, कार्ड नंबर या UPI पिन नहीं।',
+  ],
+  priv2: ['What the shop sees', 'दुकान क्या देखती है'],
+  priv2b: [
+    'Your first name and initial, or the last digits of your number if you gave no name. Also the service and your token. Not your full number.',
+    'आपका पहला नाम और अक्षर, या नाम न हो तो नंबर के आखिरी अंक। साथ में सेवा और टोकन। आपका पूरा नंबर नहीं।',
+  ],
+  priv3: ['What others see', 'दूसरे क्या देखते हैं'],
+  priv3b: [
+    'The waiting-room screen shows token numbers only. A review shows your first name.',
+    'प्रतीक्षा कक्ष की स्क्रीन पर सिर्फ़ टोकन नंबर दिखते हैं। समीक्षा में आपका पहला नाम दिखता है।',
+  ],
+  priv4: ['Your location', 'आपकी लोकेशन'],
+  priv4b: [
+    'Used only when you ask, to sort shops by distance or to confirm that you have arrived. The area you chose is remembered on this device, not in your account. Kramik does not follow you.',
+    'सिर्फ़ आपके कहने पर, दुकानों को दूरी से क्रम देने या पहुँचने की पुष्टि के लिए। चुना हुआ इलाका इसी डिवाइस पर याद रहता है, आपके अकाउंट में नहीं। Kramik आपका पीछा नहीं करता।',
+  ],
+  priv5: ['On this device', 'इस डिवाइस पर'],
+  priv5b: [
+    'One cookie keeps you signed in and one keeps your language. The last state of an open booking is kept for a day, for when you have no connection. Signing out removes it. There is no advertising or tracking.',
+    'एक कुकी आपको साइन इन रखती है और एक भाषा याद रखती है। कनेक्शन न होने पर दिखाने के लिए चालू बुकिंग की आखिरी स्थिति एक दिन तक रहती है। साइन आउट करने पर यह हट जाती है। कोई विज्ञापन या ट्रैकिंग नहीं है।',
+  ],
+  priv6: ['Take it with you, or delete it', 'डेटा साथ ले जाएँ या मिटाएँ'],
+  priv6b: [
+    'On your account page you can download everything and delete your account. Visits and payments stay in the shop’s books without your name.',
+    'अपने अकाउंट पेज से आप सब कुछ डाउनलोड कर सकते हैं और अकाउंट मिटा सकते हैं। सेवाएँ और भुगतान दुकान के हिसाब में बिना आपके नाम के रहते हैं।',
+  ],
+  priv7: ['Messages', 'संदेश'],
+  priv7b: [
+    'SMS is sent only if you agree. You choose when to be reminded. Messages never contain your service PIN.',
+    'SMS सिर्फ़ आपकी सहमति से भेजा जाता है। याद दिलाने का समय आप चुनते हैं। संदेशों में आपका सेवा पिन कभी नहीं होता।',
+  ],
+
+  // the map
+  mapSketch: [
+    'A sketch, not a street map. Distances and directions are right.',
+    'यह एक रेखाचित्र है, सड़कों का नक्शा नहीं। दूरी और दिशा सही हैं।',
+  ],
+  mapPickHint: [
+    'Tap the place, or move the pin with the arrow keys.',
+    'जगह पर टैप करें या तीर वाली कुंजियों से पिन खिसकाएँ।',
+  ],
+  mapEmpty: ['Choose an area first, then the map appears.', 'पहले इलाका चुनें, फिर नक्शा दिखेगा।'],
+  mapNorth: ['N', 'उ'],
+  mapIn: ['Closer', 'पास से'],
+  mapOut: ['Further away', 'दूर से'],
+  mapView: ['Map', 'नक्शा'],
+  listView: ['List', 'सूची'],
+  mapOf: ['Map of the results', 'नतीजों का नक्शा'],
+  mapShop: ['Where the shop is', 'दुकान कहाँ है'],
+  mapChoose: ['Choose on the map', 'नक्शे पर चुनें'],
+  mapChosen: ['Place on the map', 'नक्शे पर चुनी जगह'],
+
+  // second sign-in step
+  stepTitle: ['Second sign-in step', 'साइन इन का दूसरा चरण'],
+  stepWhy: [
+    'You can see other people’s data and money. A code from an app on your phone protects it, even if someone takes over your number.',
+    'आप दूसरों का डेटा और पैसा देख सकते हैं। फ़ोन के ऐप का कोड इसे सुरक्षित रखता है, भले ही कोई आपका नंबर ले ले।',
+  ],
+  stepAsk: [
+    'Enter the code that your authenticator app shows now.',
+    'आपका ऑथेंटिकेटर ऐप अभी जो कोड दिखा रहा है, वह लिखें।',
+  ],
+  stepSetUp: ['Set up an authenticator app', 'ऑथेंटिकेटर ऐप सेट करें'],
+  stepScan: ['Open an authenticator app and scan this code.', 'ऑथेंटिकेटर ऐप खोलें और यह कोड स्कैन करें।'],
+  stepQr: ['Code for the authenticator app', 'ऑथेंटिकेटर ऐप के लिए कोड'],
+  stepByHand: ['Or type this key:', 'या यह कुंजी लिखें:'],
+  stepFirstCode: ['Enter the six digits that the app shows.', 'ऐप में दिख रहे छह अंक लिखें।'],
+  stepCode: ['6-digit code from the app', 'ऐप का 6 अंकों का कोड'],
+  stepFinish: ['Finish set-up', 'सेटअप पूरा करें'],
+  stepContinue: ['Continue', 'जारी रखें'],
+  stepOn: ['On. We ask for a code when you open the admin pages.', 'चालू है। एडमिन पेज खोलने पर कोड पूछा जाता है।'],
+  stepLost: [
+    'Lost your phone? Another administrator can remove this step in Settings.',
+    'फ़ोन खो गया? कोई दूसरा व्यवस्थापक सेटिंग्स में यह चरण हटा सकता है।',
+  ],
+  stepReset: ['Remove the second step', 'दूसरा चरण हटाएँ'],
+  stepResetNote: [
+    'Do this only if you are sure who is asking. They set it up again at the next sign-in.',
+    'यह तभी करें जब आपको पक्का पता हो कि कौन कह रहा है। अगले साइन इन पर वे इसे फिर सेट करेंगे।',
+  ],
+  mapUse: ['Search from here', 'यहाँ से खोजें'],
+  showAs: ['Show results as', 'नतीजे इस तरह दिखाएँ'],
+  freeOn: ['Appointment free on', 'इस दिन अपॉइंटमेंट खाली'],
+  partOfDay: ['Time of day', 'दिन का समय'],
+  part_MORNING: ['Morning, until 12 noon', 'सुबह, 12 बजे तक'],
+  part_AFTERNOON: ['Afternoon, 12 to 5 pm', 'दोपहर, 12 से 5 बजे'],
+  part_EVENING: ['Evening, from 5 pm', 'शाम, 5 बजे से'],
+  sort_earliest: ['Earliest appointment', 'सबसे पहला अपॉइंटमेंट'],
+  earliestAt: ['First free appointment: {at}', 'पहला खाली अपॉइंटमेंट: {at}'],
+  moreInfo: ['About Kramik', 'Kramik के बारे में'],
+  stepIsOn: ['Second step on', 'दूसरा चरण चालू'],
+  stepIsOff: ['No second step', 'दूसरा चरण नहीं'],
+  savedAreas: ['Areas you searched', 'आपके खोजे हुए इलाके'],
+  savedAreasNote: [
+    'Kept on this device only. We do not store them.',
+    'सिर्फ़ इसी डिवाइस पर हैं। हम इन्हें नहीं रखते।',
+  ],
+  forget: ['Forget', 'हटाएँ'],
 
   // development
   devMessages: ['Simulated messages', 'नकली संदेश'],

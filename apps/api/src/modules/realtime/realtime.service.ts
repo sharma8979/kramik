@@ -18,6 +18,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import { AccessService } from '../../common/access.service';
+import { observeLive, setConnections } from '../../common/metrics';
 import { CONFIG, DB, LOGGER, REDIS } from '../../common/tokens';
 import type { Party } from '../../common/http';
 import { cookieNames } from '../auth/auth.controller';
@@ -80,6 +81,8 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
     this.io = io;
     io.on('connection', (s: LiveSocket) => {
       s.data.watching = new Map();
+      setConnections(io.engine.clientsCount);
+      s.on('disconnect', () => setConnections(io.engine.clientsCount));
       s.on('watch', (raw, reply) => {
         if (typeof reply !== 'function') return;
         this.watch(s, raw).then(
@@ -113,6 +116,7 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
           ? [`booking:${event.aggregateId}`, `branch:${branchId}`]
           : [`branch:${branchId}`, `queue:${branchId}`];
     this.io?.to(rooms).emit('event', event);
+    observeLive(event.at);
   }
 
   /** Read from the connection itself, so a page cannot claim to be someone else. */

@@ -25,6 +25,8 @@ import { VerificationController } from './modules/admin/verification.controller'
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthService } from './modules/auth/auth.service';
+import { SecondStepController } from './modules/auth/second-step.controller';
+import { SecondStepService } from './modules/auth/second-step.service';
 import { DevController } from './modules/dev/dev.controller';
 import { DisplayController } from './modules/display/display.controller';
 import { NoticesController } from './modules/notices/notices.controller';
@@ -43,7 +45,7 @@ import { JobsController } from './modules/provider/jobs.controller';
 import { DirectoryController } from './modules/directory/directory.controller';
 import { DirectoryService } from './modules/directory/directory.service';
 import { FavouritesController } from './modules/directory/favourites.controller';
-import { HealthController } from './modules/health/health.controller';
+import { HealthController, MetricsController } from './modules/health/health.controller';
 import { BusinessController } from './modules/provider/business.controller';
 import { BusinessService } from './modules/provider/business.service';
 import { InvitationsController, MembersController } from './modules/provider/members.controller';
@@ -55,7 +57,11 @@ import { SetupService } from './modules/provider/setup.service';
 import { RealtimeService } from './modules/realtime/realtime.service';
 import { MeController } from './modules/users/me.controller';
 
-@Module({ controllers: [AuthController], providers: [AuthService], exports: [AuthService] })
+@Module({
+  controllers: [AuthController, SecondStepController],
+  providers: [AuthService, SecondStepService],
+  exports: [AuthService, SecondStepService],
+})
 class AuthModule {}
 @Module({ imports: [AuthModule], controllers: [MeController, PrivacyController] })
 class UsersModule {}
@@ -116,7 +122,7 @@ class TrustModule {}
   ],
 })
 class AdminModule {}
-@Module({ controllers: [HealthController] })
+@Module({ controllers: [HealthController, MetricsController] })
 class HealthModule {}
 @Module({ imports: [TrustModule], controllers: [DevController, TestPayController] })
 class DevModule {}
@@ -159,7 +165,8 @@ export async function createApp(config: Config): Promise<NestExpressApplication>
     credentials: true,
     allowedHeaders: ['content-type', 'x-kramik-client', 'idempotency-key', 'x-request-id'],
   });
-  app.setGlobalPrefix('api/v1');
+  // Outside /api, so that the web server never passes it on to the internet.
+  app.setGlobalPrefix('api/v1', { exclude: ['metrics'] });
   app.useGlobalFilters(new ErrorFilter(log));
   app.useGlobalInterceptors(new EnvelopeInterceptor());
   if (!config.deployed) {

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, ApiError, download } from '@/lib/api';
 import { monthText } from '@/lib/format';
 import { useSave } from '@/lib/hooks';
+import { dropSnapshots } from '@/lib/snapshot';
 import { useT } from './providers';
 import { Alert, Button, Field, Modal, Section } from './ui';
 
@@ -35,6 +36,7 @@ export function MyData({ me }: { me: Me }) {
   const [failed, setFailed] = useState<unknown>(null);
   const [open, setOpen] = useState(false);
   const erase = useSave<null>(() => {
+    dropSnapshots();
     qc.setQueryData(['me'], null);
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
     // A full load, so nothing about the former account stays in memory.

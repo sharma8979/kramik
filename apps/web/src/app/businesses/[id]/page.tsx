@@ -5,10 +5,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Heart, Navigation, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { OpenState, Photo, Rating, Wait } from '@/components/listing';
+import { Earliest, OpenState, Photo, Rating, Wait } from '@/components/listing';
+import { useAreas, useSavedPlace } from '@/components/place-picker';
 import { useT } from '@/components/providers';
 import { Reliability } from '@/components/reliability';
 import { PublicReviews } from '@/components/reviews';
+import { SketchMap } from '@/components/sketch-map';
 import { Alert, Badge, Button, buttonClass, cn, Failure, Section, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { dateTime, directionsUrl, hoursText, priceText } from '@/lib/format';
@@ -61,6 +63,8 @@ function Branch({
   bookable: boolean;
 }) {
   const { t, lang } = useT();
+  const place = useSavedPlace();
+  const areas = useAreas();
   return (
     <div className="space-y-8">
       <div>
@@ -74,6 +78,11 @@ function Branch({
         {bookable && (
           <p className="mt-3 text-lg text-muted-strong">
             <Wait wait={b.wait} />
+          </p>
+        )}
+        {bookable && b.earliest && (
+          <p className="mt-1 text-muted-strong">
+            <Earliest at={b.earliest} timezone={b.timezone} />
           </p>
         )}
         <div className="mt-4 flex flex-wrap gap-3">
@@ -172,6 +181,14 @@ function Branch({
           )}
         </Section>
       </div>
+      <Section id={`m-${b.id}`} title={t('mapShop')}>
+        <SketchMap
+          label={t('mapShop')}
+          here={place}
+          areas={areas}
+          points={[{ id: b.id, lat: b.lat, lng: b.lng, label: b.name }]}
+        />
+      </Section>
     </div>
   );
 }

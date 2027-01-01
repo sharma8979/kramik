@@ -59,6 +59,8 @@ export async function checkLayout(page: Page, lang: string, who: string, paths: 
   for (const [name, path] of Object.entries(paths)) {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
+    // A busy computer can pause for so long before the first question to the API that the page still says “loading”.
+    await page.getByRole('heading', { level: 1 }).first().waitFor();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
       const at = `${path} ${lang} ${width}px`;

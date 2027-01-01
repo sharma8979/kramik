@@ -26,7 +26,10 @@ export const EVIDENCE_KINDS = [
   'PROFESSIONAL_REGISTRATION',
 ] as const;
 export const CATEGORY_STATUSES = ['ENABLED', 'PILOT_DISABLED', 'DISABLED'] as const;
-export const SORTS = ['best', 'nearest', 'wait', 'fastest', 'price', 'rating', 'name'] as const;
+export const SORTS = ['best', 'nearest', 'wait', 'fastest', 'earliest', 'price', 'rating', 'name'] as const;
+/** Parts of a day for finding an appointment, as hours of the shop's own clock. */
+export const DAY_PARTS = { MORNING: [0, 12], AFTERNOON: [12, 17], EVENING: [17, 24] } as const;
+export type DayPart = keyof typeof DAY_PARTS;
 /**
  * Assumed door-to-door speed for comparing shops: 18 km/h over 1.3 times the straight line. It is a rough guide for
  * city trips, shown as "about", and never used to decide when someone is called.

@@ -13,6 +13,7 @@
   "dependencies": {
     "@kramik/server": "workspace:*",
     "@kramik/shared": "workspace:*",
-    "bullmq": "^5.81.0"
+    "bullmq": "^6.9.13",
+    "ioredis": "^5.11.1"
   }
 }

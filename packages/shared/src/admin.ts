@@ -122,6 +122,8 @@ export const platformStaffRow = z.object({
   role: z.enum(PLATFORM_ROLES),
   me: z.boolean(),
   since: when,
+  /** Whether an authenticator app is set up. */
+  secondStep: z.boolean(),
 });
 export type PlatformStaffRow = z.infer<typeof platformStaffRow>;
 export const transferInput = z.object({ phone: indianMobile, reason }).strict();
@@ -217,3 +219,18 @@ export const riskSignal = z.object({
   of: count.nullable(),
 });
 export type RiskSignal = z.infer<typeof riskSignal>;
+
+/* ---------- second sign-in step, for people who run Kramik ---------- */
+export const secondStepInput = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6 digits') }).strict();
+/** The key is shown once, during set-up. */
+export const secondStepSetup = z.object({ secret: z.string(), uri: z.string() });
+export type SecondStepSetup = z.infer<typeof secondStepSetup>;
+export const secondStepView = z.object({
+  /** False for everyone who does not run Kramik; nothing is asked from them. */
+  staff: z.boolean(),
+  required: z.boolean(),
+  on: z.boolean(),
+  /** Entered in this session, not long ago. */
+  passed: z.boolean(),
+});
+export type SecondStepView = z.infer<typeof secondStepView>;

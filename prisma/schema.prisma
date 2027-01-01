@@ -364,8 +364,21 @@ model User {
   privacyRequests PrivacyRequest[] @relation("PrivacyRequest_user")
   financeCases FinanceCase[] @relation("FinanceCase_resolvedBy")
   featureFlags FeatureFlag[] @relation("FeatureFlag_updatedBy")
+  secondStep SecondStep?
 
   @@map("users")
+}
+
+model SecondStep {
+  userId String @id @map("user_id") @db.Uuid
+  secret String
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  lastStep Int @default(0) @map("last_step")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("second_steps")
 }
 
 model Role {
@@ -412,6 +425,7 @@ model AuthSession {
   revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
   revokeReason String? @map("revoke_reason")
   userAgent String? @map("user_agent")
+  secondStepAt DateTime? @map("second_step_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   user User @relation("AuthSession_user", fields: [userId], references: [id], onDelete: Restrict)

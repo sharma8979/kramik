@@ -7,7 +7,9 @@ import { useState, type ReactNode } from 'react';
 import { useSave } from '@/lib/hooks';
 import type { Key } from '@/lib/i18n';
 import { locate } from '@/lib/place';
+import { useAreas } from '../place-picker';
 import { useT } from '../providers';
+import { SketchMap } from '../sketch-map';
 import { Alert, Badge, Button, Check, Failure, Field, SignInPrompt, Skeleton } from '../ui';
 import { useMe } from '@/lib/hooks';
 
@@ -70,6 +72,9 @@ export function BranchFields({
   });
   const [busy, setBusy] = useState(false);
   const [denied, setDenied] = useState(false);
+  const areas = useAreas(!locked);
+  const [lat, lng] = [parseFloat(pos.lat), parseFloat(pos.lng)];
+  const at = Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
   const field = (name: keyof Details, label: Key, extra = {}) => (
     <Field
       name={name === 'name' ? 'branchName' : name}
@@ -129,6 +134,15 @@ export function BranchFields({
           </Button>
         )}
         {denied && <Alert>{t('locationDenied')}</Alert>}
+        {!locked && (
+          <SketchMap
+            label={t('mapShop')}
+            points={[]}
+            areas={areas}
+            picked={at}
+            onPick={(p) => setPos({ lat: p.lat.toFixed(6), lng: p.lng.toFixed(6) })}
+          />
+        )}
       </fieldset>
       <Field
         name="contactPhone"

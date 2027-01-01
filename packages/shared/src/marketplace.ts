@@ -77,6 +77,9 @@ export const directoryQuery = z
     minRating: z.coerce.number().min(1).max(5).optional(),
     mode: bookingMode.optional(),
     accessibility: accessibilityFeature.optional(),
+    /** Only shops with a free appointment on this day. */
+    date: z.iso.date().optional(),
+    part: z.enum(['MORNING', 'AFTERNOON', 'EVENING']).optional(),
     sort: directorySort.default('best'),
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -88,7 +91,8 @@ export const directoryQuery = z
   .refine((v) => (v.sort !== 'nearest' && v.sort !== 'fastest') || v.lat !== undefined, {
     path: ['sort'],
     message: 'Choose a location to sort this way',
-  });
+  })
+  .refine((v) => !v.part || !!v.date, { path: ['part'], message: 'Choose a day first' });
 export type DirectoryQuery = z.output<typeof directoryQuery>;
 
 const ratingSummary = z.object({ average: z.number().nullable(), count: z.number().int() });
@@ -122,6 +126,8 @@ export const listingView = z.object({
   branchId: uuid,
   locality: z.string(),
   city: z.string(),
+  lat: z.number(),
+  lng: z.number(),
   distanceM: z.number().int().nullable(),
   openNow: z.boolean(),
   todayHours: z.array(z.tuple([z.string(), z.string()])),
@@ -133,6 +139,9 @@ export const listingView = z.object({
   photoId: uuid.nullable(),
   /** Null unless a running queue supports an estimate. Never a guess. */
   wait: waitView.nullable(),
+  /** The first free appointment in the next days, or on the chosen day. Null when there is none, or none are offered. */
+  earliest: z.iso.datetime().nullable(),
+  timezone: z.string(),
 });
 export type ListingView = z.infer<typeof listingView>;
 export const page = <T extends z.ZodType>(item: T) =>
@@ -254,6 +263,8 @@ export const businessDetail = z.object({
       /** What this branch offers right now, with the platform's switch taken into account. */
       payOnline: z.enum(ONLINE_PAYMENT),
       wait: waitView.nullable(),
+      earliest: z.iso.datetime().nullable(),
+      timezone: z.string(),
     }),
   ),
 });

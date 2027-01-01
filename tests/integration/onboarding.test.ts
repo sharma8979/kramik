@@ -1,4 +1,4 @@
-import { createDb, createRedis } from '@kramik/server';
+import { createDb, createRedis, EICAR } from '@kramik/server';
 import type { BranchSetupView, ProviderBusinessView, VerificationDetail } from '@kramik/shared';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
@@ -182,6 +182,9 @@ it('keeps documents private, checks real file types and records admin access', a
     .expect(422);
   await owner.upload(url, { kind: 'IDENTITY' }, Buffer.alloc(9 * 1024 * 1024, 1), 'big.pdf').expect(413);
   await owner.upload(url, { kind: 'SELFIE' }, PDF).expect(422);
+  // The test file every virus scanner knows, hidden in a document that is otherwise fine. It must leave no trace.
+  await owner.upload(url, { kind: 'IDENTITY' }, Buffer.concat([PDF, Buffer.from(EICAR)])).expect(422);
+  expect(await db.verificationEvidence.count({ where: { case: { businessId } } })).toBe(0);
   await stranger.upload(url, { kind: 'IDENTITY' }, PDF).expect(404);
   const view = data<ProviderBusinessView>(await owner.upload(url, { kind: 'IDENTITY' }, PDF).expect(201));
   const id = view.evidence[0]!.id;

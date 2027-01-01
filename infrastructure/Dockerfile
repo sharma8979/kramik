@@ -74,9 +74,8 @@ RUN pnpm --filter @kramik/web build
 FROM node:22-bookworm-slim AS web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3100 HOSTNAME=0.0.0.0
 WORKDIR /app
+# The build has already put static files in, and the version into the service worker.
 COPY --from=web-build --chown=node:node /app/apps/web/.next/standalone ./
-COPY --from=web-build --chown=node:node /app/apps/web/.next/static apps/web/.next/static
-COPY --from=web-build --chown=node:node /app/apps/web/public apps/web/public
 USER node
 EXPOSE 3100
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6 CMD ["node", "-e", "fetch('http://127.0.0.1:3100/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

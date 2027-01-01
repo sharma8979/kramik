@@ -167,6 +167,18 @@ export const hindiErrors: Partial<Record<string, string>> = {
 };
 /** Conflicts share one code, so these are found by the server's sentence. {n} stands for a number. */
 const hindiMessages: Partial<Record<string, string>> = {
+  'Enter the code from your authenticator app': 'अपने ऑथेंटिकेटर ऐप का कोड लिखें',
+  'An authenticator app is already set up': 'ऑथेंटिकेटर ऐप पहले से सेट है',
+  'Set up an authenticator app first': 'पहले ऑथेंटिकेटर ऐप सेट करें',
+  'This code is not right, or was already used': 'यह कोड सही नहीं है या पहले इस्तेमाल हो चुका है',
+  'Ask another administrator to do this for you': 'यह काम किसी दूसरे व्यवस्थापक से करवाएँ',
+  'This person has no authenticator app set up': 'इस व्यक्ति ने ऑथेंटिकेटर ऐप सेट नहीं किया है',
+  'Enter the 6 digits': '6 अंक लिखें',
+  'Choose a day first': 'पहले दिन चुनें',
+  'This file cannot be accepted': 'यह फ़ाइल स्वीकार नहीं की जा सकती',
+  'Our check found something harmful in this file': 'जाँच में इस फ़ाइल में कुछ हानिकारक मिला',
+  'Files cannot be checked right now. Please try again later.':
+    'अभी फ़ाइलों की जाँच नहीं हो पा रही। थोड़ी देर बाद फिर कोशिश करें।',
   'Choose the booking this is about': 'चुनें कि यह किस बुकिंग के बारे में है।',
   'Finish or cancel your open bookings first': 'पहले अपनी चालू बुकिंग पूरी या रद्द करें।',
   'For your safety, sign out and sign in again, then do this within {n} minutes':
