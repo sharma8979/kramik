@@ -14,5 +14,8 @@
 - `TEST_LOG=info pnpm test:e2e` prints how long every API request took.
 - No test contacts a real push, SMS or payment service. The payment simulator signs its messages like a real one, and tests send forged, changed, repeated and late ones. The push check that decides which addresses may be called has its own unit test.
 - Screenshots go to `test-results/screens`.
+- The API, the worker and the tests use a database user with the rights of a real server, not the owner.
+- File storage is tested in a local folder, and on a small S3 server when `S3_TEST_ENDPOINT` is set: `docker compose --profile s3 up -d --wait files`, then `S3_TEST_ENDPOINT=http://127.0.0.1:59000`. GitHub always does both.
+- GitHub also starts the whole stack from its images, signs in, stores a file, makes an administrator, and restores a backup (`smoke.mjs`, `restore-exercise.sh` in `infrastructure/scripts`).
 - The service worker is blocked in most browser tests so that nothing is answered from a store. `phone.e2e.ts` tests it on purpose.
 - axe finds only part of all accessibility problems. Keyboard use and reduced motion are tested in a few journeys; nobody has gone through Kramik with a screen reader yet.

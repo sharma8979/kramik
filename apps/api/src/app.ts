@@ -54,6 +54,7 @@ import { QueueController } from './modules/provider/queue.controller';
 import { QueueService } from './modules/provider/queue.service';
 import { SetupController } from './modules/provider/setup.controller';
 import { SetupService } from './modules/provider/setup.service';
+import { createStorage } from './common/storage';
 import { RealtimeService } from './modules/realtime/realtime.service';
 import { MeController } from './modules/users/me.controller';
 
@@ -149,7 +150,7 @@ class AppModule {
   }
 }
 
-export { RealtimeService };
+export { createStorage, RealtimeService };
 export async function createApp(config: Config): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
     logger: ['error', 'warn'],

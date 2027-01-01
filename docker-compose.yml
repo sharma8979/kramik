@@ -24,6 +24,23 @@ services:
     healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 3s, timeout: 3s, retries: 20 }
     mem_limit: 256m
 
+  # A small S3 server, only for testing file storage: docker compose --profile s3 up -d --wait files
+  files:
+    profiles: [s3]
+    image: versity/versitygw:v1.12.0
+    command: ['--region', 'ap-south-1', '--port', ':9000', '--health', '/health', 'posix', '/data']
+    environment: { ROOT_ACCESS_KEY: kramik-local, ROOT_SECRET_KEY: kramik-local-only }
+    ports: ['127.0.0.1:59000:9000']
+    volumes: ['/data']
+    healthcheck:
+      {
+        test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:9000/health'],
+        interval: 2s,
+        timeout: 3s,
+        retries: 20,
+      }
+    mem_limit: 128m
+
   # Full containerised stack: docker compose --profile app up --build
   migrate:
     profiles: [app]

@@ -11,6 +11,7 @@ Taken by the automatic browser tests. Every shop, number and booking is made up.
 
 | On a phone                  |                                                                             |
 | --------------------------- | --------------------------------------------------------------------------- |
+| Live booking                | ![Token, people ahead and expected start](screenshots/booking-live-en.webp) |
 | Service PIN, after arriving | ![A six-digit PIN for the person who serves](screenshots/visit-pin-en.webp) |
 | Choosing a time, in Hindi   | ![Free times for a chosen day](screenshots/booking-time-hi.webp)            |
 | No connection, in Hindi     | ![Page shown without internet](screenshots/info-offline-hi.webp)            |

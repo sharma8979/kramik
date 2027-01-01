@@ -22,6 +22,35 @@ it.each(['production', 'staging'])('refuses simulators, placeholder secrets and 
   expect(run).toThrow(/SCAN_ADAPTER/);
   expect(run).toThrow(/STAFF_SECOND_STEP must be required/);
 });
+it('starts for real only with real services, or with the ones left out on purpose', () => {
+  const secret = (c: string) => c.repeat(40);
+  const real = {
+    ...local,
+    APP_ENV: 'production',
+    APP_URL: 'https://kramik.example',
+    CORS_ORIGINS: 'https://kramik.example',
+    DATABASE_URL: 'postgresql://programs:something@db/kramik',
+    SESSION_SECRET: secret('a'),
+    OTP_SECRET: secret('b'),
+    PIN_SECRET: secret('c'),
+    PAYMENT_WEBHOOK_SECRET: secret('d'),
+    PUSH_ADAPTER: 'webpush',
+    VAPID_PUBLIC_KEY: secret('e').repeat(3),
+    VAPID_PRIVATE_KEY: secret('f'),
+    MAPS_ADAPTER: 'sketch',
+    PAYMENT_ADAPTER: 'none',
+    STORAGE_ADAPTER: 's3',
+    S3_BUCKET: 'kramik-files',
+    SCAN_ADAPTER: 'clamd',
+    STAFF_SECOND_STEP: 'required',
+  };
+  // SMS is the one thing that has no real provider yet. When one is added, this line has to change.
+  expect(() => loadConfig(real)).toThrow(
+    'Refusing to start in production: SMS_ADAPTER is a development simulator',
+  );
+  expect(() => loadConfig({ ...real, S3_ENDPOINT: 'http://files' })).toThrow(/S3_ENDPOINT must use https/);
+  expect(() => loadConfig({ ...local, STORAGE_ADAPTER: 's3' })).toThrow(/needs S3_BUCKET/);
+});
 it('names bad variables without echoing values', () => {
   try {
     loadConfig({ ...local, OTP_SECRET: 'hunter2' });

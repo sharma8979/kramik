@@ -17,6 +17,7 @@ import {
   type Gateway,
   type Prisma,
   type Redis,
+  type StorageAdapter,
   type Tx,
 } from '@kramik/server';
 import {
@@ -48,12 +49,11 @@ import {
   type Page,
   type PlatformStaffRow,
 } from '@kramik/shared';
-import { access } from 'node:fs/promises';
 import { z } from 'zod';
 import { AccessService } from '../../common/access.service';
 import { Contract, CurrentUser, IdParam, TraceId, Zod, type Principal } from '../../common/http';
 import { requestStats } from '../../common/stats';
-import { CONFIG, DB, GATEWAY, REDIS } from '../../common/tokens';
+import { CONFIG, DB, GATEWAY, REDIS, STORAGE } from '../../common/tokens';
 
 type Q<T extends z.ZodType> = z.output<T>;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -107,6 +107,7 @@ export class OperationsController {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(CONFIG) private readonly config: Config,
     @Inject(GATEWAY) private readonly gateway: Gateway,
+    @Inject(STORAGE) private readonly storage: StorageAdapter,
     private readonly access: AccessService,
   ) {}
 
@@ -583,6 +584,8 @@ export class OperationsController {
     @Body(new Zod(flagInput)) { enabled, reason }: Q<typeof flagInput>,
   ) {
     await this.access.requirePlatform(p.userId, 'platform.settings');
+    if (key === 'online_payments' && enabled && this.gateway.name === 'none')
+      throw new AppError('CONFLICT', 'No payment company is connected, so this cannot be turned on');
     await withTx(this.db, async (tx) => {
       const data = { enabled, updatedById: p.userId, updatedAt: new Date() };
       await tx.featureFlag.upsert({ where: { key }, create: { key, ...data }, update: data });
@@ -614,7 +617,7 @@ export class OperationsController {
     const [database, redis, storage, pulse] = await Promise.all([
       timed(() => this.db.$queryRaw`SELECT 1`),
       timed(() => this.redis.ping()),
-      timed(() => access(this.config.STORAGE_DIR)),
+      timed(() => this.storage.ready()),
       pulseOf(this.db, this.config.QUEUE_STALE_AFTER_SECONDS),
     ]);
     const c = this.config;
@@ -623,8 +626,7 @@ export class OperationsController {
       parts: [
         { key: 'DATABASE', ...database, lastSeen: null },
         { key: 'REDIS', ...redis, lastSeen: null },
-        // The folder is made with the first upload, so a missing one is unknown rather than broken.
-        { key: 'STORAGE', ok: storage.ok || null, ms: storage.ms, lastSeen: null },
+        { key: 'STORAGE', ...storage, lastSeen: null },
         { key: 'WORKER', ok: !pulse.workerSilent, ms: null, lastSeen: iso(pulse.worker) },
         { key: 'BACKUP', ok: pulse.backup ? !pulse.backupOld : null, ms: null, lastSeen: iso(pulse.backup) },
       ],

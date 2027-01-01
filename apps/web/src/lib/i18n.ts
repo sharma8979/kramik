@@ -168,6 +168,9 @@ export const hindiErrors: Partial<Record<string, string>> = {
 /** Conflicts share one code, so these are found by the server's sentence. {n} stands for a number. */
 const hindiMessages: Partial<Record<string, string>> = {
   'Enter the code from your authenticator app': 'अपने ऑथेंटिकेटर ऐप का कोड लिखें',
+  'No payment company is connected, so this cannot be turned on':
+    'कोई भुगतान कंपनी जुड़ी नहीं है, इसलिए इसे चालू नहीं किया जा सकता',
+  'Online payment is not available': 'ऑनलाइन भुगतान उपलब्ध नहीं है',
   'An authenticator app is already set up': 'ऑथेंटिकेटर ऐप पहले से सेट है',
   'Set up an authenticator app first': 'पहले ऑथेंटिकेटर ऐप सेट करें',
   'This code is not right, or was already used': 'यह कोड सही नहीं है या पहले इस्तेमाल हो चुका है',

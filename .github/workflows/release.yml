@@ -1,0 +1,36 @@
+# Makes the files of a release. Started by hand, on a tag. It sends nothing to any server: see docs/DEPLOYMENT.md.
+name: Release
+on:
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only a tag whose commit passed CI
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "Choose a tag, not a branch"; exit 1; }
+          ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
+          [ "$ok" -gt 0 ] || { echo "CI has not passed for this commit"; exit 1; }
+  image:
+    needs: ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { matrix: { target: [migrate, api, worker, web] } }
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -f infrastructure/Dockerfile --target ${{ matrix.target }} -t kramik-${{ matrix.target }}:${{ github.sha }} --label org.opencontainers.image.revision=${{ github.sha }} .
+      - name: What is inside
+        run: docker run --rm --entrypoint sh kramik-${{ matrix.target }}:${{ github.sha }} -c 'cat /etc/debian_version; node --version; find /app/node_modules/.pnpm -maxdepth 1 -mindepth 1 -printf "%f\n" 2>/dev/null | sort' > contents-${{ matrix.target }}.txt
+      - run: |
+          docker save kramik-${{ matrix.target }}:${{ github.sha }} | gzip > kramik-${{ matrix.target }}.tar.gz
+          sha256sum kramik-${{ matrix.target }}.tar.gz contents-${{ matrix.target }}.txt > SHA256SUMS-${{ matrix.target }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: kramik-${{ matrix.target }}-${{ github.ref_name }}
+          path: |
+            kramik-${{ matrix.target }}.tar.gz
+            contents-${{ matrix.target }}.txt
+            SHA256SUMS-${{ matrix.target }}
+          retention-days: 30

@@ -38,7 +38,7 @@ Payments follow the same path. `PaymentGateway` in `packages/server/src/gateway.
 
 The worker leaves a sign of life in `system_signals` every 15 seconds. The administrator’s System page and the warnings on the overview read it.
 
-PostgreSQL is the source of truth. Uploaded files go through a virus scan (`scan.ts`: ClamAV, or a stand-in during development) and then through `StorageAdapter`; only a local-folder adapter exists. If the scanner does not answer, uploads are refused. Redis holds rate limits, queues and the development message list.
+PostgreSQL is the source of truth. Uploaded files go through a virus scan (`scan.ts`: ClamAV, or a stand-in during development) and then through `StorageAdapter`: a local folder, or a private S3 bucket (`apps/api/src/common/storage.ts`). Files always pass through the API, which checks who is asking. If the scanner does not answer, uploads are refused. Redis holds rate limits, queues and the development message list.
 
 ## On the phone
 
@@ -50,6 +50,10 @@ A new version is announced with a button. Nothing reloads by itself, because som
 
 No map provider is connected. `components/sketch-map.tsx` draws shops and the names of areas at their real positions, without streets, and says so. Directions open in the phone's own map app. A real provider would replace this one component.
 
+## On a server
+
+The same images run everywhere; only settings differ. `apps/api/dist/command.js` does the two things that need a command line: `reference` puts roles and first categories in place, and `grant` makes the first administrator. The programs use a database user that may read and write rows and nothing else. See [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ## Not built yet
 
-Real SMS, payment, map and storage adapters. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
+Real SMS, payment and map adapters. See [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).

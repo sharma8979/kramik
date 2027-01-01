@@ -109,7 +109,7 @@ test('results on the map, a place chosen on the map, and a free day', async ({ p
   await expect(map.getByRole('link').first()).toBeVisible();
   // The same numbers stand in the list, so nobody needs the picture.
   const first = await page.locator('main').getByRole('article').first().getByRole('heading').innerText();
-  await expect(map.getByRole('link', { name: first.replace(/\s+/g, ' ') })).toHaveCount(1);
+  await expect(map.getByRole('link', { name: first.replace(/\s+/g, ' '), exact: true })).toHaveCount(1);
 
   await page.getByRole('button', { name: /Choose a location/ }).click();
   await press(page, 'Choose on the map');

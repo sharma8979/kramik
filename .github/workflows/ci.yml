@@ -9,9 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
@@ -24,25 +24,47 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: cp .env.example .env
       - run: pnpm infra:up
+      - run: docker compose --profile s3 up -d --wait files
       - run: pnpm db:generate
       - run: pnpm test:integration
+        env: { S3_TEST_ENDPOINT: 'http://127.0.0.1:59000' }
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chrome
       - run: pnpm test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with: { name: playwright, path: 'test-results' }
-  images:
+  containers:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy: { matrix: { target: [migrate, api, worker, web] } }
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -f infrastructure/Dockerfile --target ${{ matrix.target }} -t kramik-${{ matrix.target }} .
+      - uses: actions/checkout@v6
+      - run: cp .env.example .env
+      - name: Build the four images and start everything
+        run: docker compose --profile app up -d --build --wait --wait-timeout 300 api worker web
+      - name: None of them runs as root
+        run: for s in api worker web; do [ "$(docker compose exec -T $s id -u)" != 0 ] || exit 1; done
+      - name: First start without demo data
+        run: docker compose exec -T api node apps/api/dist/command.js reference
+      - name: Sign in, store a file, make the first administrator, and ask every part how it is
+        run: |
+          node infrastructure/scripts/smoke.mjs +919000000005 --only-sign-in
+          docker compose exec -T api node apps/api/dist/command.js grant +919000000005 platform_admin
+          node infrastructure/scripts/smoke.mjs +919000000005
+      - name: Back up, restore into an empty database, and compare
+        run: |
+          docker compose stop worker
+          sh infrastructure/scripts/restore-exercise.sh
+          docker compose start worker
+      - name: The health page knows about the backup
+        run: node infrastructure/scripts/smoke.mjs +919000000005 --backup
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200

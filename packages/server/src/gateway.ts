@@ -2,6 +2,7 @@ import type { Redis } from 'ioredis';
 import { createHmac } from 'node:crypto';
 import type { Config } from './config';
 import { randomToken, safeEqual } from './crypto';
+import { AppError } from './errors';
 
 /** One thing a payment company says happened. Only ever built from a signed message or from asking it directly. */
 export interface GatewayEvent {
@@ -148,7 +149,18 @@ export class SimulatedGateway implements Gateway {
   }
 }
 
+/** For a Kramik without online payment: it accepts no order and believes no message. */
+const noGateway: Gateway = {
+  name: 'none',
+  simulated: false,
+  createOrder: () => Promise.reject(new AppError('UNAVAILABLE', 'Online payment is not available')),
+  readWebhook: () => null,
+  eventsOf: () => Promise.resolve([]),
+  refund: () => Promise.reject(new AppError('UNAVAILABLE', 'Online payment is not available')),
+  refundResult: () => Promise.resolve(null),
+};
 export function createGateway(config: Config, redis: Redis): Gateway {
+  if (config.PAYMENT_ADAPTER === 'none') return noGateway;
   if (config.deployed) throw new Error('No production payment provider is integrated yet');
   return new SimulatedGateway(redis, config.PAYMENT_WEBHOOK_SECRET);
 }

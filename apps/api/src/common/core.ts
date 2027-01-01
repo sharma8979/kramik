@@ -2,7 +2,6 @@ import { Global, Inject, Module, type DynamicModule, type OnApplicationShutdown 
 import {
   createDb,
   createGateway,
-  createLocalStorage,
   createLogger,
   createPush,
   createRedis,
@@ -19,6 +18,7 @@ import {
 } from '@kramik/server';
 import type { Redis } from '@kramik/server';
 import { AccessService } from './access.service';
+import { createStorage } from './storage';
 import { CONFIG, DB, GATEWAY, LOGGER, PUSH, REDIS, SMS, STORAGE } from './tokens';
 
 @Global()
@@ -50,8 +50,7 @@ export class CoreModule implements OnApplicationShutdown {
         { provide: GATEWAY, inject: [REDIS], useFactory: (r: Redis): Gateway => createGateway(config, r) },
         {
           provide: STORAGE,
-          useFactory: (): StorageAdapter =>
-            scannedStorage(createLocalStorage(config.STORAGE_DIR), createScanner(config)),
+          useFactory: (): StorageAdapter => scannedStorage(createStorage(config), createScanner(config)),
         },
         AccessService,
       ],

@@ -98,7 +98,7 @@ Do not run the integration and browser suites together: they share the test data
 
 Uploaded documents and photos are stored in `STORAGE_DIR`, by default `.storage`, which Git ignores.
 
-Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. Administrators of Kramik need a second code from an authenticator app there (`STAFF_SECOND_STEP`), and uploads a virus scanner (`SCAN_ADAPTER=clamd`). Real browser push is free: run `pnpm keys:push`, add the two keys to `.env` and set `PUSH_ADAPTER=webpush`. No real SMS, map, payment or storage provider is integrated, so neither can start in those environments yet.
+Every variable is described in [.env.example](.env.example). `APP_ENV` matters most: with `staging` or `production`, the API and worker refuse to start if a simulator, placeholder secret, local database password or non-HTTPS address is configured. Administrators of Kramik need a second code from an authenticator app there (`STAFF_SECOND_STEP`), and uploads a virus scanner (`SCAN_ADAPTER=clamd`). Real browser push is free: run `pnpm keys:push`, add the two keys to `.env` and set `PUSH_ADAPTER=webpush`. Files can be stored on S3 (`STORAGE_ADAPTER=s3`); online payment and a map provider can be left out on purpose (`PAYMENT_ADAPTER=none`, `MAPS_ADAPTER=sketch`). No SMS provider is connected, so staging and production cannot start yet.
 
 ## Whole stack in containers
 
@@ -106,7 +106,7 @@ Every variable is described in [.env.example](.env.example). `APP_ENV` matters m
 docker compose --profile app up --build
 ```
 
-Stop `pnpm dev` first, since both use ports 3100 and 4100. Migrations run automatically; load demo data with `pnpm db:seed`. The first build can take 10 minutes or more on a laptop with 8 GB of memory, so run nothing else heavy beside it. Pressing Ctrl+C may leave the build running inside Docker.
+Stop `pnpm dev` first, since both use ports 3100 and 4100. Migrations run automatically; load demo data with `pnpm db:seed`. `node infrastructure/scripts/smoke.mjs` checks the running containers, and `sh infrastructure/scripts/restore-exercise.sh` practises a recovery. The first build can take 10 minutes or more on a laptop with 8 GB of memory, so run nothing else heavy beside it. Pressing Ctrl+C may leave the build running inside Docker.
 
 ## Documentation
 
@@ -114,4 +114,6 @@ Stop `pnpm dev` first, since both use ports 3100 and 4100. Migrations run automa
 - Specifications: the master prompt and the seven product and design documents are not part of this repository
 - [Architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [database](docs/DATABASE.md)
 - [API and routes](docs/API.md), [booking states and queue](docs/STATE_AND_QUEUE.md), [testing](docs/TESTING.md)
-- [Running Kramik](docs/OPERATIONS.md): monitoring, alerts and restarts; [speed and recovery](docs/PERFORMANCE.md)
+- [Running Kramik](docs/OPERATIONS.md): monitoring, alerts and restarts; [speed](docs/PERFORMANCE.md), [recovery](docs/RECOVERY.md)
+- [Screenshots](docs/SCREENSHOTS.md)
+- Going live: [deployment plan](docs/DEPLOYMENT.md), [release checklist](docs/RELEASE.md), [pilot checklist](docs/PILOT.md)

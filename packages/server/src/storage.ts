@@ -7,24 +7,29 @@ export interface StorageAdapter {
   put(key: string, body: Buffer): Promise<void>;
   get(key: string): Promise<Buffer>;
   remove(key: string): Promise<void>;
+  /** Fails when files cannot be stored now. */
+  ready(): Promise<void>;
+}
+/** Names are made by Kramik, never by a person, so nothing else can be a file here. */
+export function checkKey(key: string) {
+  if (!/^(photos|evidence)\/[0-9a-f-]{36}$/.test(key)) throw new Error('Invalid storage key');
+  return key;
 }
 /** Development adapter: files on local disk. Config refuses it in staging and production. */
 export function createLocalStorage(dir: string): StorageAdapter {
   const root = path.resolve(dir);
-  const at = (key: string) => {
-    if (!/^(photos|evidence)\/[0-9a-f-]{36}$/.test(key)) throw new Error('Invalid storage key');
-    return path.join(root, key);
-  };
+  const at = (key: string) => path.join(root, checkKey(key));
   return {
     async put(key, body) {
       await mkdir(path.dirname(at(key)), { recursive: true });
       await writeFile(at(key), body, { flag: 'wx' });
     },
-    get: (key) =>
+    get: async (key) =>
       readFile(at(key)).catch((e: NodeJS.ErrnoException) => {
         throw e.code === 'ENOENT' ? notFound('File') : e;
       }),
-    remove: (key) => unlink(at(key)).catch(() => undefined),
+    remove: async (key) => unlink(at(key)).catch(() => undefined),
+    ready: async () => void (await mkdir(root, { recursive: true })),
   };
 }
 

@@ -25,7 +25,18 @@ export default ts.config(
     files: ['prisma/**', 'tests/**', 'infrastructure/**'],
     rules: { 'no-console': 'off', 'no-restricted-properties': 'off' },
     languageOptions: {
-      globals: { console: 'readonly', process: 'readonly', fetch: 'readonly', AbortSignal: 'readonly' },
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+        fetch: 'readonly',
+        AbortSignal: 'readonly',
+        Blob: 'readonly',
+        Buffer: 'readonly',
+        FormData: 'readonly',
+        URL: 'readonly',
+        performance: 'readonly',
+        setTimeout: 'readonly',
+      },
     },
   },
   {

@@ -71,6 +71,10 @@ Code that changes bookings, the queue or a branch's set-up locks the branch row 
 
 An expired hold still blocks its slot until its reservation is marked `EXPIRED`, because the constraint cannot depend on the current time. Code that takes capacity must expire old holds first, in the same transaction.
 
+## Who may do what
+
+Migrations run as the owner of the tables. The API and the worker use a user with the role `kramik_app` from [app-role.sql](../infrastructure/postgres/app-role.sql): it reads and writes rows, and cannot change the audit history, the tables or their rules. The automatic tests use the same rights. On a developer's computer everything runs as the owner.
+
 ## Changing the schema
 
 1. Edit `schema.prisma`.

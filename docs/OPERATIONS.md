@@ -65,5 +65,10 @@ Alert rules are in [alerts.yml](../infrastructure/monitoring/alerts.yml), with a
 - Roles are given in Admin, Settings, by a `platform_admin`. The person signs in once before.
 - `STAFF_SECOND_STEP=required` asks every one of them for a code from an authenticator app, once in 12 hours. The API refuses to start in staging or production without it.
 - Lost phone: another administrator uses “Remove the second step” in Settings. This also signs the person out everywhere. Check who is asking, by a call to a number you already know.
-- Keep at least two administrators. With one, a lost phone means a change in the database: `DELETE FROM second_steps WHERE user_id = '…'`.
+- The first administrator: after signing in once, `node apps/api/dist/command.js grant +91XXXXXXXXXX platform_admin` on the server. On your own computer: `pnpm admin grant +91XXXXXXXXXX platform_admin`.
+- Keep at least two administrators. With one, a lost phone means a change in the database: `DELETE FROM second_steps WHERE user_id = '…'`, as the owner of the tables or as the user of the programs.
 - Everything they do is in Admin, Audit. Entries cannot be changed, not even with the application’s database access.
+
+## Backups
+
+[backup.sh](../infrastructure/scripts/backup.sh) writes the whole database into one encrypted file and reports it to the health page. [restore.sh](../infrastructure/scripts/restore.sh) puts such a file into an empty database, and refuses any other. Uploaded files are not in it: they have the versions of their bucket. Practise with [RECOVERY.md](RECOVERY.md) before you need it.
