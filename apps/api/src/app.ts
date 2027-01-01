@@ -12,6 +12,8 @@ import { LOGGER } from './common/tokens';
 import { csrf, EnvelopeInterceptor, ErrorFilter, requestContext } from './common/http';
 import { AdminController } from './modules/admin/admin.controller';
 import { CategoriesController } from './modules/admin/categories.controller';
+import { FinanceController } from './modules/admin/finance.controller';
+import { OperationsController } from './modules/admin/operations.controller';
 import { AvailabilityController, BookingsController } from './modules/bookings/bookings.controller';
 import { BookingsService } from './modules/bookings/bookings.service';
 import {
@@ -26,6 +28,17 @@ import { AuthService } from './modules/auth/auth.service';
 import { DevController } from './modules/dev/dev.controller';
 import { DisplayController } from './modules/display/display.controller';
 import { NoticesController } from './modules/notices/notices.controller';
+import { MoneyService } from './modules/payments/money.service';
+import {
+  PaymentsController,
+  ShopMoneyController,
+  TestPayController,
+  WebhookController,
+} from './modules/payments/payments.controller';
+import { ComplaintsController } from './modules/trust/complaints.controller';
+import { ReviewsController } from './modules/trust/reviews.controller';
+import { ReportsController } from './modules/provider/reports.controller';
+import { PrivacyController } from './modules/users/privacy.controller';
 import { JobsController } from './modules/provider/jobs.controller';
 import { DirectoryController } from './modules/directory/directory.controller';
 import { DirectoryService } from './modules/directory/directory.service';
@@ -44,7 +57,7 @@ import { MeController } from './modules/users/me.controller';
 
 @Module({ controllers: [AuthController], providers: [AuthService], exports: [AuthService] })
 class AuthModule {}
-@Module({ imports: [AuthModule], controllers: [MeController] })
+@Module({ imports: [AuthModule], controllers: [MeController, PrivacyController] })
 class UsersModule {}
 @Module({ controllers: [DirectoryController, FavouritesController], providers: [DirectoryService] })
 class DirectoryModule {}
@@ -74,16 +87,38 @@ class ProviderModule {}
     DisplayController,
   ],
   providers: [BookingsService, RealtimeService],
+  exports: [BookingsService],
 })
 class BookingModule {}
+/** Money and trust: payments, receipts, reviews, complaints and the shop's numbers. */
 @Module({
-  imports: [ProviderModule],
-  controllers: [AdminController, VerificationController, CategoriesController],
+  imports: [BookingModule],
+  controllers: [
+    PaymentsController,
+    ShopMoneyController,
+    WebhookController,
+    ReviewsController,
+    ComplaintsController,
+    ReportsController,
+  ],
+  providers: [MoneyService],
+  exports: [MoneyService],
+})
+class TrustModule {}
+@Module({
+  imports: [ProviderModule, TrustModule],
+  controllers: [
+    AdminController,
+    VerificationController,
+    CategoriesController,
+    OperationsController,
+    FinanceController,
+  ],
 })
 class AdminModule {}
 @Module({ controllers: [HealthController] })
 class HealthModule {}
-@Module({ controllers: [DevController] })
+@Module({ imports: [TrustModule], controllers: [DevController, TestPayController] })
 class DevModule {}
 
 @Module({})
@@ -98,6 +133,7 @@ class AppModule {
         DirectoryModule,
         ProviderModule,
         BookingModule,
+        TrustModule,
         AdminModule,
         HealthModule,
         ...(config.deployed ? [] : [DevModule]),

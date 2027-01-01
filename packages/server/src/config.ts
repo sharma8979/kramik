@@ -15,6 +15,8 @@ const schema = z.object({
   SESSION_SECRET: secret,
   OTP_SECRET: secret,
   PIN_SECRET: secret,
+  /** Signs the messages of the payment company. With a real one, it is the secret they give you. */
+  PAYMENT_WEBHOOK_SECRET: secret,
   ACCESS_TTL_SECONDS: int(900),
   REFRESH_TTL_DAYS: int(30),
   OTP_TTL_SECONDS: int(300),
@@ -61,7 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'STORAGE_ADAPTER',
     ] as const)
       if (c[k] === 'dev') problems.push(`${k} is a development simulator`);
-    const secrets = [c.SESSION_SECRET, c.OTP_SECRET, c.PIN_SECRET];
+    const secrets = [c.SESSION_SECRET, c.OTP_SECRET, c.PIN_SECRET, c.PAYMENT_WEBHOOK_SECRET];
     if (secrets.some((s) => /dev-only|change-me/i.test(s))) problems.push('a placeholder secret is in use');
     if (new Set(secrets).size !== secrets.length) problems.push('secrets must be distinct');
     if (!c.APP_URL.startsWith('https://') || c.CORS_ORIGINS.some((o) => !o.startsWith('https://')))

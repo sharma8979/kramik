@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { indianMobile, uuid } from './contracts';
+import { reliabilityView } from './reports';
 import {
   ACCESSIBILITY,
   AVAILABILITIES,
@@ -10,6 +11,7 @@ import {
   RESOURCE_TYPES,
   SORTS,
   VERIFICATION_STATUSES,
+  ONLINE_PAYMENT,
 } from './values';
 
 /* ---------- shared pieces ---------- */
@@ -193,6 +195,10 @@ export const policyRules = z.object({
     lateFeePercent: z.number().int().min(0).max(100),
   }),
   automaticNoShow: z.boolean(),
+  /** Missing in rules saved before online payment existed: read it with `payRulesOf`. */
+  payment: z
+    .object({ online: z.enum(ONLINE_PAYMENT), advancePercent: z.number().int().min(10).max(100) })
+    .optional(),
 });
 export type PolicyRules = z.infer<typeof policyRules>;
 /** What a branch may change. Everything else comes from its category. */
@@ -203,6 +209,7 @@ export const branchPolicyInput = policyRules
     bufferMinutes: true,
     reminderMinutes: true,
     cancellation: true,
+    payment: true,
   })
   .strict();
 export type BranchPolicyInput = z.infer<typeof branchPolicyInput>;
@@ -215,6 +222,7 @@ export const businessDetail = z.object({
   category: listingView.shape.category,
   categoryOpen: z.boolean(),
   rating: ratingSummary,
+  reliability: reliabilityView,
   photos: z.array(z.object({ id: uuid, alt: z.string() })),
   branches: z.array(
     z.object({
@@ -243,18 +251,13 @@ export const businessDetail = z.object({
         }),
       ),
       policy: policyRules.pick({ bookingModes: true, graceMinutes: true, cancellation: true }),
+      /** What this branch offers right now, with the platform's switch taken into account. */
+      payOnline: z.enum(ONLINE_PAYMENT),
       wait: waitView.nullable(),
     }),
   ),
 });
 export type BusinessDetail = z.infer<typeof businessDetail>;
-export const reviewView = z.object({
-  id: uuid,
-  rating: z.number().int(),
-  comment: z.string().nullable(),
-  providerResponse: z.string().nullable(),
-  createdAt: z.iso.datetime(),
-});
 
 /* ---------- provider setup ---------- */
 export const branchDetailsInput = z
@@ -545,7 +548,22 @@ export const decisionInput = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('REJECT'), reason }).strict(),
   z.object({ decision: z.literal('REQUEST_INFO'), reason }).strict(),
 ]);
-export const businessStatusInput = z.object({ action: z.enum(['SUSPEND', 'REACTIVATE']), reason }).strict();
+export const businessStatusInput = z
+  .object({
+    action: z.enum(['SUSPEND', 'REACTIVATE']),
+    reason,
+    /** Also cancel what customers have booked there. Anything they paid goes back to them. */
+    cancelOpen: z.boolean().default(false),
+  })
+  .strict();
+export const businessStatusResult = z.object({
+  id: uuid,
+  status: verificationStatus,
+  cancelled: z.number().int(),
+  /** Bookings that are still open there. */
+  open: z.number().int(),
+});
+export type BusinessStatusResult = z.infer<typeof businessStatusResult>;
 export const adminBusinessView = z.object({
   id: uuid,
   name: z.string(),

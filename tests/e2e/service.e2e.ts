@@ -47,6 +47,9 @@ test('a visit from arriving to finished, on both screens', async ({ browser }) =
   await press(owner, 'Finish: Token 1');
   await expect(owner.getByRole('dialog').getByLabel(/Final price/)).toHaveValue('150');
   await press(owner, 'Finish');
+  // Taking the money is offered at once, and can wait.
+  await expect(owner.getByRole('dialog', { name: 'Payment for token 1' })).toBeVisible();
+  await press(owner, 'Later');
   await expect(owner.getByText('1 completed, 0 cancelled, 0 missed')).toBeVisible();
   await expect(turnOf(page)).toContainText(/Finished at/);
   await expect(page.getByText('Final price')).toBeVisible();
@@ -190,10 +193,13 @@ test('something left for work: booked, priced, agreed, finished and collected', 
   await expect(mine).toContainText('Bring it to the shop.');
 
   await owner.getByRole('link', { name: 'Drop-offs' }).click();
-  const step = async (name: string, fill?: () => Promise<void>) => {
+  const act = async (name: string, fill?: () => Promise<void>) => {
     await press(owner, `${name}: Job 1`);
     await fill?.();
     await owner.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+  };
+  const step = async (name: string, fill?: () => Promise<void>) => {
+    await act(name, fill);
     await expect(owner.getByRole('dialog')).toHaveCount(0);
   };
   await step('Received');
@@ -210,7 +216,9 @@ test('something left for work: booked, priced, agreed, finished and collected', 
   await step('Ready');
   await expect(mine).toContainText('Ready to collect');
   const pin = await pinOf(page);
-  await step('Hand over', () => owner.getByLabel('6-digit PIN').fill(pin));
+  await act('Hand over', () => owner.getByLabel('6-digit PIN').fill(pin));
+  await expect(owner.getByRole('dialog', { name: 'Payment for token 1' })).toContainText('₹950');
+  await press(owner, 'Later');
   await expect(mine).toContainText('Collected');
   await expect(mine.getByText('Final price')).toBeVisible();
   await owner.getByRole('radio', { name: 'Finished' }).check();

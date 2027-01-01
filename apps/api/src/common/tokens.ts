@@ -6,3 +6,4 @@ export const LOGGER = Symbol('logger');
 export const SMS = Symbol('sms');
 export const PUSH = Symbol('push');
 export const STORAGE = Symbol('storage');
+export const GATEWAY = Symbol('gateway');

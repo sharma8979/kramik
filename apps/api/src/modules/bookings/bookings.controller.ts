@@ -79,7 +79,7 @@ import {
   type Party,
 } from '../../common/http';
 import { BookingsService } from './bookings.service';
-import { actorOf, ownerOf, scopeOf } from './party';
+import { actorOf, confirmWith, ownerOf, scopeOf } from './party';
 
 const KEY = { name: 'Idempotency-Key', required: true, schema: { type: 'string' as const } };
 
@@ -154,9 +154,7 @@ export class BookingsController {
             holdId: body.holdId,
             owner: ownerOf(p),
             actor: actorOf(p, traceId),
-            attendee: body.attendeeId
-              ? { id: body.attendeeId }
-              : body.attendee && { name: body.attendee.name, relationship: body.attendee.relationship },
+            attendee: confirmWith(body),
           },
           this.config,
         ),

@@ -8,7 +8,8 @@ export interface LiveEvent {
   version: number;
   at: string;
 }
-export type LiveMessage = LiveEvent & { aggregateType: string; branchId: string };
+/** Only a personal message can be about no shop at all. */
+export type LiveMessage = LiveEvent & { aggregateType: string; branchId: string | null };
 /** Redis channels ignore the database number, so it is part of the name to keep test and development apart. */
 export const liveChannel = (redisUrl: string) =>
   `kramik:live:${new URL(redisUrl).pathname.replace('/', '') || '0'}`;

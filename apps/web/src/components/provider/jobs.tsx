@@ -10,6 +10,7 @@ import { pollEvery, useLive } from '@/lib/live';
 import { useT } from '../providers';
 import { Alert, Badge, Button, Choice, Failure, Field, Modal, Skeleton } from '../ui';
 import { useBranch } from './branch-frame';
+import { ChargeDialog, type Charged } from './charge';
 import { PinField, Reasons, reasonsFor } from './serve';
 
 type Action =
@@ -42,14 +43,17 @@ interface P {
   now: number;
   action: Action;
   onClose: () => void;
+  /** The item was handed over, so the money can be taken. */
+  onCollected?: (b: Charged) => void;
 }
-function ActionForm({ job, board, now, action, onClose }: P) {
+function ActionForm({ job, board, now, action, onClose, onCollected }: P) {
   const { t, err } = useT();
   const qc = useQueryClient();
   const tz = board.branch.timezone;
   const save = useSave<null>(() => {
     void qc.invalidateQueries({ queryKey: ['jobs', board.branch.id] });
     onClose();
+    if (action === 'COLLECT') onCollected?.({ bookingId: job.bookingId, token: job.token });
   });
   const list = reasonsFor({ canExcept: board.canExcept, noPhone: job.noPhone });
   const [without, setWithout] = useState(job.noPhone);
@@ -172,7 +176,7 @@ function ActionForm({ job, board, now, action, onClose }: P) {
 
 const tone = (s: string | null) =>
   s === 'READY' || s === 'COLLECTED' ? 'ok' : s === 'DELAYED' || s === 'QUOTED' ? 'warn' : 'brand';
-function Job({ job, board, now }: { job: JobCard; board: JobBoard; now: number }) {
+function Job({ job, board, now, onCollected }: Pick<P, 'job' | 'board' | 'now' | 'onCollected'>) {
   const { t, lang } = useT();
   const [action, setAction] = useState<Action | null>(null);
   const tz = board.branch.timezone;
@@ -230,7 +234,14 @@ function Job({ job, board, now }: { job: JobCard; board: JobBoard; now: number }
       )}
       <Modal title={t('jobNo', { n: job.token })} open={!!action} onClose={() => setAction(null)}>
         {action && (
-          <ActionForm job={job} board={board} now={now} action={action} onClose={() => setAction(null)} />
+          <ActionForm
+            job={job}
+            board={board}
+            now={now}
+            action={action}
+            onClose={() => setAction(null)}
+            onCollected={onCollected}
+          />
         )}
       </Modal>
     </article>
@@ -278,6 +289,7 @@ export function Jobs({ branchId }: { branchId: string }) {
   const { t } = useT();
   const { can } = useBranch(branchId);
   const [scope, setScope] = useState<'open' | 'done'>('open');
+  const [charge, setCharge] = useState<Charged | null>(null);
   const [live, setLive] = useState(false);
   const q = useQuery({
     queryKey: ['jobs', branchId, scope],
@@ -311,7 +323,12 @@ export function Jobs({ branchId }: { branchId: string }) {
         <ul className="divide-y divide-line border-y border-line">
           {board.jobs.map((j) => (
             <li key={j.bookingId}>
-              <Job job={j} board={board} now={now} />
+              <Job
+                job={j}
+                board={board}
+                now={now}
+                onCollected={can('payments.record') ? setCharge : undefined}
+              />
             </li>
           ))}
         </ul>
@@ -319,6 +336,7 @@ export function Jobs({ branchId }: { branchId: string }) {
         <p className="border-y border-line py-6 text-lg">{t('noJobs')}</p>
       )}
       {can('branch.settings') && <Limit board={board} />}
+      <ChargeDialog of={charge} onClose={() => setCharge(null)} />
     </div>
   );
 }

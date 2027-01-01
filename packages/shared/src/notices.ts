@@ -1,6 +1,6 @@
 /**
  * Every message people receive, in both languages. No dependencies, so the browser and the worker word them alike.
- * They never contain a PIN, a service name or a reason for a visit.
+ * They never contain a PIN, a service name, a reason for a visit or what a complaint is about.
  */
 type Words = readonly [title: string, body: string];
 const TEXT = {
@@ -89,6 +89,42 @@ const TEXT = {
     ],
     hi: ['ले जाने के लिए तैयार', '{shop}: जॉब {token} तैयार है। लेते समय बुकिंग पेज का PIN दिखाएँ।'],
   },
+  PAYMENT_RECEIVED: {
+    en: ['Payment received', '{shop}: {amount} for token {token}. The receipt is on your booking page.'],
+    hi: ['भुगतान मिल गया', '{shop}: टोकन {token} के लिए {amount}। रसीद बुकिंग पेज पर है।'],
+  },
+  PAYMENT_RETURNED: {
+    en: [
+      'Your payment is being returned',
+      '{shop}: your time was gone when {amount} arrived, so nothing was booked. All of it goes back to you.',
+    ],
+    hi: [
+      'आपका भुगतान लौटाया जा रहा है',
+      '{shop}: {amount} पहुँचने तक आपका समय जा चुका था, इसलिए बुकिंग नहीं हुई। पूरी रकम लौटाई जा रही है।',
+    ],
+  },
+  REFUND_STARTED: {
+    en: ['A refund is on its way', '{shop}: {amount} for token {token}. Banks can take a few days.'],
+    hi: ['रिफ़ंड भेजा जा रहा है', '{shop}: टोकन {token} के लिए {amount}। बैंक को कुछ दिन लग सकते हैं।'],
+  },
+  REFUND_DONE: {
+    en: ['Refund completed', '{shop}: {amount} for token {token} has been returned.'],
+    hi: ['रिफ़ंड पूरा हुआ', '{shop}: टोकन {token} के लिए {amount} लौटा दिए गए।'],
+  },
+  CASE_REPLY: {
+    en: [
+      'A reply to your request',
+      'Request {reference}: there is a new message. Open it to read and answer.',
+    ],
+    hi: ['आपके अनुरोध का जवाब', 'अनुरोध {reference}: नया संदेश आया है। पढ़ने और जवाब देने के लिए खोलें।'],
+  },
+  CASE_RESOLVED: {
+    en: [
+      'Your request has a decision',
+      'Request {reference}: read the decision. You can ask us to look again.',
+    ],
+    hi: ['आपके अनुरोध पर फ़ैसला', 'अनुरोध {reference}: फ़ैसला पढ़ें। आप दोबारा देखने को कह सकते हैं।'],
+  },
   JOB_COLLECTED: {
     en: ['Collected', '{shop}: job {token} was handed over at {time}. Not you? Tell the shop now.'],
     hi: ['सौंप दिया गया', '{shop}: जॉब {token} {time} पर सौंपा गया। आप नहीं थे? अभी दुकान को बताएँ।'],
@@ -122,6 +158,12 @@ const REACH = {
   JOB_DELAYED: 'normal',
   JOB_READY: 'urgent',
   JOB_COLLECTED: 'urgent',
+  PAYMENT_RECEIVED: 'app',
+  PAYMENT_RETURNED: 'urgent',
+  REFUND_STARTED: 'normal',
+  REFUND_DONE: 'normal',
+  CASE_REPLY: 'normal',
+  CASE_RESOLVED: 'normal',
 } as const satisfies Record<NoticeType, 'app' | 'normal' | 'urgent'>;
 export const reachOf = (t: NoticeType): 'app' | 'normal' | 'urgent' => REACH[t];
 
@@ -148,6 +190,7 @@ export function noticeText(type: NoticeType, lang: 'en' | 'hi', data: NoticeData
           : `Booking ${data.reference}`
         : String(data.shop ?? ''),
     token: String(data.token ?? ''),
+    reference: String(data.reference ?? ''),
     minutes: String(data.minutes ?? ''),
     time: time(data.time),
     until: time(data.until),

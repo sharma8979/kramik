@@ -23,7 +23,12 @@ beforeAll(async () => {
     queueName: `test-live-${randomUUID()}`,
     only: ['booking', 'branch', 'inbox'],
   });
-});
+  // Other test files run no worker, so their events are still waiting. They go first, as after any outage.
+  const aggregateType = { in: ['booking', 'branch', 'inbox'] };
+  const old = { createdAt: { lt: new Date() }, aggregateType, processedAt: null, deadAt: null };
+  while ((await db.outboxEvent.count({ where: old })) || (await worker.queue.getWaitingCount()))
+    await new Promise((r) => setTimeout(r, 250));
+}, 120_000);
 afterAll(async () => {
   for (const s of sockets) s.disconnect();
   await worker.queue.obliterate({ force: true });

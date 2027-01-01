@@ -81,7 +81,12 @@ export default function ConfirmationPage() {
       <BookingLinks b={b} now={now} />
       <section aria-label={t('summary')} className="space-y-4">
         <QuoteTable quote={quote} />
-        <PolicyNotes policy={b.policy} mode={track.mode} estimate={quote.estimate} />
+        <PolicyNotes
+          policy={b.policy}
+          mode={track.mode}
+          estimate={quote.estimate}
+          atShop={b.payment.method === 'PAY_AT_SHOP'}
+        />
       </section>
     </div>
   );

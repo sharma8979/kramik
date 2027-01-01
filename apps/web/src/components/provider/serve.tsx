@@ -9,6 +9,7 @@ import { useServerNow } from '@/lib/hooks';
 import { useT } from '../providers';
 import { Qr } from '../qr';
 import { Alert, Button, Check, Choice, Failure, Field, Skeleton } from '../ui';
+import type { Charged } from './charge';
 import { useAct } from './entry';
 
 interface P {
@@ -16,6 +17,7 @@ interface P {
   board: BoardView;
   now: number;
   onClose: () => void;
+  onFinished?: (b: Charged) => void;
 }
 /** Six digits only. Shared by starting a service and handing over finished work. */
 export function PinField({ error, label }: { error?: string; label: string }) {
@@ -126,7 +128,13 @@ export function Start(p: P) {
 
 export function Finish(p: P) {
   const { t, err } = useT();
-  const act = useAct(p);
+  const act = useAct({
+    ...p,
+    onClose: () => {
+      p.onClose();
+      p.onFinished?.({ bookingId: p.e.bookingId, token: p.e.token });
+    },
+  });
   const { e } = p;
   const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]>('DONE');
   const [amount, setAmount] = useState(e.priceOpen ? '' : String(e.totalMinor / 100));

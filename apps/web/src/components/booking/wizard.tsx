@@ -1,5 +1,12 @@
 'use client';
-import type { AttendeeView, AvailabilityView, BookingView, BusinessDetail, HoldView } from '@kramik/shared';
+import type {
+  AttendeeView,
+  AvailabilityView,
+  BookingView,
+  BusinessDetail,
+  HoldView,
+  PayOrderView,
+} from '@kramik/shared';
 import { RELATIONSHIPS } from '@kramik/shared/values';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -7,7 +14,7 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { clock, clockRange, countdown, dayAndTime, minutesUntil, priceText } from '@/lib/format';
+import { clock, clockRange, countdown, dayAndTime, minutesUntil, money, priceText } from '@/lib/format';
 import { useParty, useSave, useServerNow } from '@/lib/hooks';
 import { PhoneCode } from '../phone-code';
 import { useT } from '../providers';
@@ -327,9 +334,14 @@ function Review({
     void qc.invalidateQueries({ queryKey: ['attendees'] });
     router.replace(`/bookings/${b.id}/confirmation`);
   });
+  const { online, nowMinor } = hold.payment;
+  const [payNow, setPayNow] = useState(online === 'REQUIRED');
+  // The booking is made by the server when the payment arrives, not by this page.
+  const pay = useSave<PayOrderView>((o) => router.push(`/pay/${o.id}`));
+  const send = payNow ? pay : confirm;
   const now = useServerNow(hold.now, receivedAt);
   const left = Date.parse(hold.expiresAt) - now;
-  const done = confirm.busy || confirm.saved;
+  const done = [confirm, pay].some((s) => s.busy || s.saved);
   const { shop, quote, eta } = hold;
   if (left <= 0 && !done) return <HoldEnded go={go} reserve={reserve} submit={submit} />;
   return (
@@ -339,7 +351,7 @@ function Review({
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        confirm.save('/bookings', {
+        send.save(payNow ? '/payments/orders' : '/bookings', {
           holdId: hold.id,
           ...(who === 'new'
             ? {
@@ -384,7 +396,12 @@ function Review({
         </dl>
         <QuoteTable quote={quote} />
         <div className="mt-4">
-          <PolicyNotes policy={hold.policy} mode={hold.mode} estimate={quote.estimate} />
+          <PolicyNotes
+            policy={hold.policy}
+            mode={hold.mode}
+            estimate={quote.estimate}
+            atShop={online === 'OFF'}
+          />
         </div>
       </section>
       <fieldset>
@@ -405,7 +422,7 @@ function Review({
         {who === 'new' && (
           <div className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field name="name" label={t('theirName')} maxLength={60} error={confirm.fieldError('name')} />
+              <Field name="name" label={t('theirName')} maxLength={60} error={send.fieldError('name')} />
               <Select name="relationship" label={t('relationship')}>
                 {RELATIONSHIPS.map((r) => (
                   <option key={r} value={r}>
@@ -415,18 +432,41 @@ function Review({
               </Select>
             </div>
             <Check name="consent" label={t('consent')} />
-            {confirm.fieldError('consent') && <Alert>{confirm.fieldError('consent')}</Alert>}
+            {send.fieldError('consent') && <Alert>{send.fieldError('consent')}</Alert>}
           </div>
         )}
       </fieldset>
-      {confirm.formError && (
+      {online !== 'OFF' && (
+        <fieldset>
+          <legend className="mb-3 text-xl font-medium">{t('howToPay')}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {online === 'OPTIONAL' && (
+              <Choice name="pay" checked={!payNow} onChange={() => setPayNow(false)}>
+                <span>
+                  {t('payAtShop')}
+                  <span className="block text-sm text-muted-strong">{t('payAtShopNote')}</span>
+                </span>
+              </Choice>
+            )}
+            <Choice name="pay" checked={payNow} onChange={() => setPayNow(true)}>
+              <span>
+                {t('payOnlineNow', { amount: money(nowMinor) })}
+                <span className="block text-sm text-muted-strong">
+                  {t(online === 'REQUIRED' ? 'payFirstNote' : 'payOnlineNote')}
+                </span>
+              </span>
+            </Choice>
+          </div>
+        </fieldset>
+      )}
+      {send.formError && (
         <div className="space-y-3">
           <Alert>
-            {confirm.error instanceof ApiError && confirm.error.status === 0
+            {send.error instanceof ApiError && send.error.status === 0
               ? t('unknownResult')
-              : err(confirm.formError)}
+              : err(send.formError)}
           </Alert>
-          {confirm.error instanceof ApiError && [409, 410].includes(confirm.error.status) && (
+          {send.error instanceof ApiError && [409, 410].includes(send.error.status) && (
             <Button variant="secondary" onClick={() => go({ step: 'time', hold: null, start: null })}>
               {t('otherTime')}
             </Button>
@@ -447,7 +487,7 @@ function Review({
           <ArrowLeft aria-hidden className="size-4" /> {t('back')}
         </Button>
         <Button type="submit" busy={done}>
-          {t('confirmBooking')}
+          {t(payNow ? 'goToPayment' : 'confirmBooking')}
         </Button>
       </Bar>
     </form>

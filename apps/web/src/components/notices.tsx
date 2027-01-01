@@ -64,6 +64,7 @@ export function MessageBell() {
 function Message({ m, now, onOpen }: { m: NoticeView; now: number; onOpen: () => void }) {
   const { t, lang } = useT();
   const { title, body } = noticeText(m.type, lang, m.data);
+  const to = m.bookingId ? `/bookings/${m.bookingId}` : m.data.caseId ? `/support/${m.data.caseId}` : null;
   const zone = String(m.data.timezone ?? 'Asia/Kolkata');
   const how = (s: string) =>
     s === 'DEAD' ? 'notSent' : s === 'ATTEMPTED' || s === 'DELIVERED' ? 'alsoSent' : 'sending';
@@ -75,12 +76,8 @@ function Message({ m, now, onOpen }: { m: NoticeView; now: number; onOpen: () =>
       />
       <div className="min-w-0 flex-1">
         <h2 className={cn('text-lg', !m.readAt && 'font-medium')}>
-          {m.bookingId ? (
-            <Link
-              href={`/bookings/${m.bookingId}`}
-              onClick={onOpen}
-              className="after:absolute after:inset-0 hover:text-brand-dark"
-            >
+          {to ? (
+            <Link href={to} onClick={onOpen} className="after:absolute after:inset-0 hover:text-brand-dark">
               {title}
             </Link>
           ) : (

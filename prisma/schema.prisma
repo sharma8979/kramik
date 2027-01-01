@@ -184,6 +184,7 @@ enum PaymentState {
   NOT_REQUIRED
   UNPAID
   PENDING
+  PART_PAID
   PAID
   FAILED
   REFUND_PENDING
@@ -287,6 +288,43 @@ enum ComplaintStatus {
   CLOSED
 }
 
+enum PaymentMeans {
+  GATEWAY
+  CASH
+  UPI
+  CARD
+}
+
+enum RefundRoute {
+  GATEWAY
+  AT_SHOP
+}
+
+enum FinanceCaseKind {
+  LATE_PAYMENT
+  DUPLICATE_PAYMENT
+  AMOUNT_MISMATCH
+  UNKNOWN_ORDER
+  REFUND_FAILED
+}
+
+enum FinanceCaseStatus {
+  OPEN
+  RESOLVED
+}
+
+enum CaseActor {
+  CUSTOMER
+  BUSINESS
+  PLATFORM
+  SYSTEM
+}
+
+enum PrivacyRequestType {
+  EXPORT
+  ERASE
+}
+
 model User {
   id String @id @default(uuid()) @db.Uuid
   name String?
@@ -322,6 +360,10 @@ model User {
   caseEvents CaseEvent[] @relation("CaseEvent_actor")
   favourites Favourite[] @relation("Favourite_user")
   jobStatusEvents JobStatusEvent[] @relation("JobStatusEvent_actor")
+  reviewReports ReviewReport[] @relation("ReviewReport_reporter")
+  privacyRequests PrivacyRequest[] @relation("PrivacyRequest_user")
+  financeCases FinanceCase[] @relation("FinanceCase_resolvedBy")
+  featureFlags FeatureFlag[] @relation("FeatureFlag_updatedBy")
 
   @@map("users")
 }
@@ -812,6 +854,8 @@ model Booking {
   version Int @default(1)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Taken off the price after the visit, by the shop or by Kramik.
+  waivedMinor Int @default(0) @map("waived_minor")
   hold BookingHold? @relation("Booking_hold", fields: [holdId], references: [id], onDelete: Restrict)
   customer User? @relation("Booking_customer", fields: [customerId], references: [id], onDelete: Restrict)
   guestSession GuestSession? @relation("Booking_guestSession", fields: [guestSessionId], references: [id], onDelete: Restrict)
@@ -924,6 +968,9 @@ model QueueEntry {
   version Int @default(0)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// What the customer was told first, to compare with what really happened.
+  firstLow DateTime? @map("first_low") @db.Timestamptz(3)
+  firstHigh DateTime? @map("first_high") @db.Timestamptz(3)
   booking Booking @relation("QueueEntry_booking", fields: [bookingId], references: [id], onDelete: Restrict)
   branch Branch @relation("QueueEntry_branch", fields: [branchId], references: [id], onDelete: Restrict)
   assignedResource Resource? @relation("QueueEntry_assignedResource", fields: [assignedResourceId], references: [id], onDelete: Restrict)
@@ -1086,10 +1133,16 @@ model PaymentOrder {
   status OrderStatus @default(CREATED)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// What to do once the money has arrived.
+  confirm Json?
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+  checkedAt DateTime? @map("checked_at") @db.Timestamptz(3)
+  failure String?
   booking Booking? @relation("PaymentOrder_booking", fields: [bookingId], references: [id], onDelete: Restrict)
   hold BookingHold? @relation("PaymentOrder_hold", fields: [holdId], references: [id], onDelete: Restrict)
   payments Payment[] @relation("Payment_order")
   paymentEvents PaymentEvent[] @relation("PaymentEvent_order")
+  financeCases FinanceCase[] @relation("FinanceCase_order")
 
   @@unique([provider, gatewayOrderId])
   @@map("payment_orders")
@@ -1107,12 +1160,16 @@ model Payment {
   recordedById String? @map("recorded_by_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  means PaymentMeans @default(GATEWAY)
+  settledAt DateTime? @map("settled_at") @db.Timestamptz(3)
   order PaymentOrder @relation("Payment_order", fields: [orderId], references: [id], onDelete: Restrict)
   recordedBy User? @relation("Payment_recordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
   paymentEvents PaymentEvent[] @relation("PaymentEvent_payment")
   refunds Refund[] @relation("Refund_payment")
+  financeCases FinanceCase[] @relation("FinanceCase_payment")
 
   @@unique([provider, gatewayPaymentId])
+  @@index([orderId])
   @@map("payments")
 }
 
@@ -1144,10 +1201,16 @@ model Refund {
   requestedById String? @map("requested_by_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  route RefundRoute @default(GATEWAY)
+  attempts Int @default(0)
+  nextTryAt DateTime? @map("next_try_at") @db.Timestamptz(3)
+  failure String?
   payment Payment @relation("Refund_payment", fields: [paymentId], references: [id], onDelete: Restrict)
   requestedBy User? @relation("Refund_requestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
   refundEvents RefundEvent[] @relation("RefundEvent_refund")
+  financeCases FinanceCase[] @relation("FinanceCase_refund")
 
+  @@index([paymentId])
   @@map("refunds")
 }
 
@@ -1185,10 +1248,16 @@ model Review {
   moderation ModerationStatus @default(PUBLISHED)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  responseAt DateTime? @map("response_at") @db.Timestamptz(3)
+  hiddenReason String? @map("hidden_reason")
+  /// Waiting for a person to read it.
+  reportedAt DateTime? @map("reported_at") @db.Timestamptz(3)
+  decidedAt DateTime? @map("decided_at") @db.Timestamptz(3)
   booking Booking @relation("Review_booking", fields: [bookingId], references: [id], onDelete: Restrict)
   reviewer User? @relation("Review_reviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
   business Business @relation("Review_business", fields: [businessId], references: [id], onDelete: Restrict)
   reviewVersions ReviewVersion[] @relation("ReviewVersion_review")
+  reviewReports ReviewReport[] @relation("ReviewReport_review")
 
   @@index([businessId, moderation])
   @@map("reviews")
@@ -1218,12 +1287,16 @@ model Complaint {
   assignedToId String? @map("assigned_to_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
   booking Booking? @relation("Complaint_booking", fields: [bookingId], references: [id], onDelete: Restrict)
   customer User? @relation("Complaint_customer", fields: [customerId], references: [id], onDelete: Restrict)
   business Business? @relation("Complaint_business", fields: [businessId], references: [id], onDelete: Restrict)
   assignedTo User? @relation("Complaint_assignedTo", fields: [assignedToId], references: [id], onDelete: Restrict)
   caseEvents CaseEvent[] @relation("CaseEvent_complaint")
 
+  @@index([status, updatedAt])
+  @@index([businessId, updatedAt])
+  @@index([customerId, createdAt])
   @@map("complaints")
 }
 
@@ -1236,9 +1309,11 @@ model CaseEvent {
   evidenceKey String? @map("evidence_key")
   internal Boolean @default(false)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  by CaseActor @default(CUSTOMER)
   complaint Complaint @relation("CaseEvent_complaint", fields: [complaintId], references: [id], onDelete: Restrict)
   actor User? @relation("CaseEvent_actor", fields: [actorId], references: [id], onDelete: Restrict)
 
+  @@index([complaintId, createdAt])
   @@map("case_events")
 }
 
@@ -1375,4 +1450,68 @@ model IdempotencyKey {
   @@unique([actorScope, operation, key])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+/// Money that needs a person to look at it.
+model FinanceCase {
+  id String @id @default(uuid()) @db.Uuid
+  kind FinanceCaseKind
+  status FinanceCaseStatus @default(OPEN)
+  subject String
+  orderId String? @map("order_id") @db.Uuid
+  paymentId String? @map("payment_id") @db.Uuid
+  refundId String? @map("refund_id") @db.Uuid
+  detail Json @default("{}")
+  resolution String?
+  resolvedById String? @map("resolved_by_id") @db.Uuid
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  order PaymentOrder? @relation("FinanceCase_order", fields: [orderId], references: [id], onDelete: Restrict)
+  payment Payment? @relation("FinanceCase_payment", fields: [paymentId], references: [id], onDelete: Restrict)
+  refund Refund? @relation("FinanceCase_refund", fields: [refundId], references: [id], onDelete: Restrict)
+  resolvedBy User? @relation("FinanceCase_resolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@unique([kind, subject])
+  @@map("finance_cases")
+}
+/// Switches for things that stay off until someone approves them.
+model FeatureFlag {
+  key String @id
+  enabled Boolean @default(false)
+  updatedById String? @map("updated_by_id") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+  updatedBy User? @relation("FeatureFlag_updatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@map("feature_flags")
+}
+model ReviewReport {
+  id String @id @default(uuid()) @db.Uuid
+  reviewId String @map("review_id") @db.Uuid
+  reporterId String @map("reporter_id") @db.Uuid
+  reason String
+  note String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  review Review @relation("ReviewReport_review", fields: [reviewId], references: [id], onDelete: Restrict)
+  reporter User @relation("ReviewReport_reporter", fields: [reporterId], references: [id], onDelete: Restrict)
+
+  @@unique([reviewId, reporterId])
+  @@map("review_reports")
+}
+model PrivacyRequest {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  type PrivacyRequestType
+  doneAt DateTime @default(now()) @map("done_at") @db.Timestamptz(3)
+  user User @relation("PrivacyRequest_user", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, doneAt])
+  @@map("privacy_requests")
+}
+/// The last sign of life of background parts.
+model SystemSignal {
+  key String @id
+  at DateTime @default(now()) @db.Timestamptz(3)
+  data Json @default("{}")
+
+  @@map("system_signals")
 }

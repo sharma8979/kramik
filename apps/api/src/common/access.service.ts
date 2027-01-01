@@ -55,10 +55,12 @@ export class AccessService {
     return { business, permissions };
   }
 
-  async requirePlatform(userId: string, permission: Permission) {
-    const ok = (await this.memberships(userId)).some(
-      (m) => m.role.scope === 'PLATFORM' && m.role.permissions.includes(permission),
-    );
-    if (!ok) throw new AppError('FORBIDDEN', 'Your role does not allow this');
+  /** Any one of the permissions is enough. Returns all that this person has, for pages that show more to some. */
+  async requirePlatform(userId: string, ...anyOf: [Permission, ...Permission[]]) {
+    const mine = (await this.memberships(userId)).filter((m) => m.role.scope === 'PLATFORM');
+    const permissions = new Set(mine.flatMap((m) => m.role.permissions));
+    if (!anyOf.some((p) => permissions.has(p)))
+      throw new AppError('FORBIDDEN', 'Your role does not allow this');
+    return permissions;
   }
 }

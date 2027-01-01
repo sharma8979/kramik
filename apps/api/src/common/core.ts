@@ -1,6 +1,7 @@
 import { Global, Inject, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
 import {
   createDb,
+  createGateway,
   createLocalStorage,
   createLogger,
   createPush,
@@ -8,6 +9,7 @@ import {
   createSms,
   type Config,
   type Db,
+  type Gateway,
   type Logger,
   type PushAdapter,
   type SmsAdapter,
@@ -15,7 +17,7 @@ import {
 } from '@kramik/server';
 import type { Redis } from '@kramik/server';
 import { AccessService } from './access.service';
-import { CONFIG, DB, LOGGER, PUSH, REDIS, SMS, STORAGE } from './tokens';
+import { CONFIG, DB, GATEWAY, LOGGER, PUSH, REDIS, SMS, STORAGE } from './tokens';
 
 @Global()
 @Module({})
@@ -43,10 +45,11 @@ export class CoreModule implements OnApplicationShutdown {
         },
         { provide: SMS, inject: [REDIS], useFactory: (r: Redis): SmsAdapter => createSms(config, r) },
         { provide: PUSH, inject: [REDIS], useFactory: (r: Redis): PushAdapter => createPush(config, r) },
+        { provide: GATEWAY, inject: [REDIS], useFactory: (r: Redis): Gateway => createGateway(config, r) },
         { provide: STORAGE, useFactory: (): StorageAdapter => createLocalStorage(config.STORAGE_DIR) },
         AccessService,
       ],
-      exports: [CONFIG, DB, REDIS, LOGGER, SMS, PUSH, STORAGE, AccessService],
+      exports: [CONFIG, DB, REDIS, LOGGER, SMS, PUSH, STORAGE, GATEWAY, AccessService],
     };
   }
   async onApplicationShutdown() {

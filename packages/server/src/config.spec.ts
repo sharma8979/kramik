@@ -11,6 +11,7 @@ const local = {
   SESSION_SECRET: 'dev-only-session-secret-change-me-0000000',
   OTP_SECRET: 'dev-only-otp-secret-change-me-00000000000',
   PIN_SECRET: 'dev-only-pin-secret-change-me-00000000000',
+  PAYMENT_WEBHOOK_SECRET: 'dev-only-payment-webhook-change-me-0000000',
 };
 it('accepts local defaults', () => expect(loadConfig(local).deployed).toBe(false));
 it.each(['production', 'staging'])('refuses simulators, placeholder secrets and http in %s', (APP_ENV) => {

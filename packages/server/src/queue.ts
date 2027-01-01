@@ -511,6 +511,7 @@ export async function recalculate(
     await tx.$executeRaw`
       UPDATE queue_entries q SET eligibility = v.eligibility::"EligibilityState", assigned_resource_id = v.resource,
         position = v.position, estimated_start = v.start, estimated_start_low = v.low, estimated_start_high = v.high,
+        first_low = COALESCE(q.first_low, v.low), first_high = COALESCE(q.first_high, v.high),
         estimated_end = v.finish, confidence = v.confidence::"EtaConfidence", version = ${version}, updated_at = now()
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) v(id uuid, eligibility text, resource uuid, position int,
         start timestamptz, low timestamptz, high timestamptz, finish timestamptz, confidence text)

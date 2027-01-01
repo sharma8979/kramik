@@ -79,3 +79,65 @@ export const JOB_STAGES = [
 export const REMINDER_MINUTES = [30, 15, 5] as const;
 /** "I am here" from a phone counts within this distance of the shop. */
 export const ARRIVAL_METRES = 300;
+/** What a shop offers for paying online. The platform switch `online_payments` must be on as well. */
+export const ONLINE_PAYMENT = ['OFF', 'OPTIONAL', 'REQUIRED'] as const;
+export const SHOP_MEANS = ['CASH', 'UPI', 'CARD'] as const;
+export const REFUND_REASONS = [
+  'CANCELLED',
+  'NO_SHOW',
+  'LOWER_PRICE',
+  'PAID_TWICE',
+  'TIME_GONE',
+  'WRONG_AMOUNT',
+  'ENTERED_BY_MISTAKE',
+  'GOODWILL',
+  'COMPLAINT',
+] as const;
+/** Switches an administrator may turn on. */
+export const FEATURES = ['online_payments'] as const;
+/** Ideas from the business plan that are not built and not approved. Listed so nobody takes them for working. */
+export const PROPOSALS = [
+  'subscriptions',
+  'commission',
+  'promotions',
+  'loyalty',
+  'sponsored_places',
+] as const;
+export const COMPLAINT_CATEGORIES = [
+  'REFUND',
+  'PAYMENT',
+  'SERVICE',
+  'WRONG_COMPLETION',
+  'NOT_SERVED',
+  'WRONG_LISTING',
+  'WRONG_PRICE',
+  'REVIEW',
+  'PRIVACY',
+  'APP',
+  'OTHER',
+] as const;
+export const COMPLAINT_STATUSES = [
+  'OPEN',
+  'ASSIGNED',
+  'AWAITING_CUSTOMER',
+  'RESOLVED',
+  'APPEALED',
+  'CLOSED',
+] as const;
+/** Reasons to report or hide a review. "Negative" is deliberately not one of them. */
+export const REVIEW_FAULTS = [
+  'ABUSE',
+  'PRIVATE_DETAILS',
+  'SPAM',
+  'NOT_ABOUT_VISIT',
+  'CONFLICT_OF_INTEREST',
+] as const;
+export const REVIEW_EDIT_DAYS = 30;
+/** Below this many visits a rate or an average says too little, so it is not shown. */
+export const MIN_SAMPLE = 10;
+export const PLATFORM_ROLES = [
+  'platform_admin',
+  'verification_reviewer',
+  'support_agent',
+  'finance_agent',
+] as const;

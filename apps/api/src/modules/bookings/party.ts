@@ -1,4 +1,6 @@
 import type { Actor, Owner, Prisma } from '@kramik/server';
+import type { bookingInput } from '@kramik/shared';
+import type { z } from 'zod';
 import type { Party } from '../../common/http';
 
 export const ownerOf = (p: Party): Owner =>
@@ -18,3 +20,9 @@ export const mine = (p: Party): Prisma.BookingWhereInput =>
   'userId' in p
     ? { OR: [{ customerId: p.userId }, { guestSession: { linkedUserId: p.userId } }] }
     : { guestSession: { verifiedPhone: p.phone } };
+
+/** Who the booking is for: the customer, someone saved, or a new person who agreed. */
+export const confirmWith = (b: z.output<typeof bookingInput>) =>
+  b.attendeeId
+    ? { id: b.attendeeId }
+    : b.attendee && { name: b.attendee.name, relationship: b.attendee.relationship };

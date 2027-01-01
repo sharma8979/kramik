@@ -41,6 +41,9 @@ it('every route is authenticated unless on the public allow-list', async () => {
     '/shared/{token}',
     // The waiting-room screen: tokens and counters only, behind a link that cannot be guessed.
     '/displays/{token}',
+    // The payment provider has no account here. A wrong or missing signature is refused with 403;
+    // payments.test.ts covers that.
+    '/webhooks/payment',
     '/health/live',
     '/health/ready',
   ];

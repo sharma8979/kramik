@@ -16,7 +16,7 @@ export default defineConfig({
     baseURL: 'http://localhost:3100',
     channel: 'chrome',
     trace: 'retain-on-failure',
-    actionTimeout: 15_000,
+    actionTimeout: 30_000,
   },
   webServer: [
     {

@@ -2,7 +2,7 @@
 
 Less waiting. More living. A local-services marketplace with booking and live queues, for India.
 
-**In development.** Working today: search and business pages, booking for a fixed time or the live queue, live tracking, check-in and service PIN, starting and finishing, reminders, the waiting-room screen, drop-off work, the provider's queue and calendar, provider registration and set-up, admin review, sign-in and roles. Payment, reviews and reports are not built. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
+**In development.** Working today: search and business pages, booking for a fixed time or the live queue, live tracking, check-in and service PIN, starting and finishing, reminders, the waiting-room screen, drop-off work, the provider's queue and calendar, provider registration and set-up, admin review, sign-in and roles, payment at the shop, simulated online payment, refunds and receipts, reviews, complaints, reports, and the administrator's pages. SMS, online payment and maps have no real provider. [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) has the exact state.
 
 ## Requirements
 
@@ -55,6 +55,8 @@ Development only. No SMS is sent: the sign-in page shows the code. All seeded bu
 | Professional              | 90000 00004 |
 | Platform admin            | 90000 00005 |
 | Owner of another business | 90000 00006 |
+| Kramik support            | 90000 00007 |
+| Kramik finance            | 90000 00008 |
 
 ## Try the live queue
 
@@ -65,6 +67,12 @@ Development only. No SMS is sent: the sign-in page shows the code. All seeded bu
 5. Messages are simulated. http://localhost:3100/dev/messages lists what would have been sent.
 
 **QR poster** also makes the link for a waiting-room screen. To try drop-off work, sign in as the platform admin, switch on **Vehicles**, then open **Pahiya Auto Care**.
+
+## Try payments, reviews and complaints
+
+1. After **Finish**, a window asks what the customer paid. **Payments** and **Reports** in the shop's menu show the result, and the customer finds a receipt on their booking page.
+2. For online payment, sign in as the platform admin and choose **Settings → Turn on**. Then sign in as the owner, open **Set up → Rules** and choose **Customer chooses** or **Needed to confirm a booking**. The payment page is a simulator: its buttons act as the payment company and no real money moves.
+3. After a finished visit the customer can write a review, or choose **Get help** to complain. The owner answers in the shop's menu, Kramik support decides under **Admin**.
 
 The shop is open from 9:00 to 21:00 India time. Outside those hours you can still book a later time.
 

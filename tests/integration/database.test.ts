@@ -243,6 +243,34 @@ describe('outbox', () => {
     expect(seen.filter((id) => rows.some((r) => r.id === id)).length).toBe(30);
     expect(new Set(seen).size).toBe(seen.length);
   });
+  it('one event that cannot be handed over does not hold up the others', async () => {
+    const [bad, ...good] = await Promise.all(
+      // Due since long ago: this computer's clock can be ahead of the database's.
+      Array.from({ length: 5 }, () =>
+        db.outboxEvent.create({ data: { ...event('t.mixed'), availableAt: new Date(0) } }),
+      ),
+    );
+    await dispatchOutbox(
+      db,
+      async (e) => {
+        if (e.id === bad!.id) throw new Error('down');
+      },
+      { maxAttempts: 3, only: ['test'] },
+    );
+    const state = async (id: string) => db.outboxEvent.findUniqueOrThrow({ where: { id } });
+    expect(await state(bad!.id)).toMatchObject({
+      attempts: 1,
+      processedAt: null,
+      deadAt: null,
+      lastError: 'down',
+    });
+    for (const g of good)
+      expect(await state(g.id)).toMatchObject({
+        attempts: 1,
+        processedAt: expect.any(Date),
+        lastError: null,
+      });
+  });
   it('a consumer effect applies once however often the event is redelivered', async () => {
     const id = randomUUID();
     let n = 0;

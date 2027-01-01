@@ -9,8 +9,10 @@ import { Arrival, Pin } from '@/components/booking/arrival';
 import { BookingProblem } from '@/components/booking/frame';
 import { JobPanel } from '@/components/booking/job';
 import { PolicyNotes, QuoteTable } from '@/components/booking/quote';
+import { ReviewSection } from '@/components/booking/review';
 import { TrackPanel } from '@/components/booking/track';
 import { useBooking } from '@/components/booking/use-booking';
+import { BookingMoney } from '@/components/money';
 import { useT } from '@/components/providers';
 import { Badge, buttonClass, Section } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -153,6 +155,7 @@ export default function BookingPage() {
           {t('bookAgain')}
         </Link>
       )}
+      {track.status === 'COMPLETED' && <ReviewSection bookingId={b.id} />}
       <Section id="summary" title={t('summary')}>
         <dl className="mb-5 grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <div>
@@ -180,9 +183,12 @@ export default function BookingPage() {
         )}
         {active && (
           <div className="mt-4">
-            <PolicyNotes policy={b.policy} mode={track.mode} estimate={quote.estimate} />
+            <PolicyNotes policy={b.policy} mode={track.mode} estimate={quote.estimate} atShop={false} />
           </div>
         )}
+      </Section>
+      <Section id="payment" title={t('payment')}>
+        <BookingMoney bookingId={b.id} version={`${track.status} ${b.payment.state}`} />
       </Section>
       <History b={b} now={now} />
     </div>

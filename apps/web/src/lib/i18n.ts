@@ -156,6 +156,8 @@ export const hindiErrors: Partial<Record<string, string>> = {
   RATE_LIMITED: 'बहुत बार कोशिश हुई। थोड़ी देर बाद फिर कोशिश करें।',
   FORBIDDEN: 'आपकी भूमिका में इसकी अनुमति नहीं है।',
   NOT_FOUND: 'यह नहीं मिला।',
+  SIGN_IN_AGAIN: 'सुरक्षा के लिए फिर से साइन इन करें।',
+  PAYMENT_REQUIRED: 'बुकिंग पक्की करने के लिए पहले भुगतान करें।',
   OTP_INVALID: 'कोड गलत है या उसका समय निकल गया है।',
   UNAVAILABLE: 'अभी सेवा उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।',
   INTERNAL: 'कुछ गड़बड़ हो गई। फिर कोशिश करें।',
@@ -165,6 +167,59 @@ export const hindiErrors: Partial<Record<string, string>> = {
 };
 /** Conflicts share one code, so these are found by the server's sentence. {n} stands for a number. */
 const hindiMessages: Partial<Record<string, string>> = {
+  'Choose the booking this is about': 'चुनें कि यह किस बुकिंग के बारे में है।',
+  'Finish or cancel your open bookings first': 'पहले अपनी चालू बुकिंग पूरी या रद्द करें।',
+  'For your safety, sign out and sign in again, then do this within {n} minutes':
+    'सुरक्षा के लिए साइन आउट करके फिर साइन इन करें और {n} मिनट के अंदर यह करें।',
+  'A refund to you is still on its way. Please wait until it has arrived.':
+    'आपका पैसा अभी लौटाया जा रहा है। उसके मिलने तक रुकें।',
+  'Kramik needs at least one administrator': 'Kramik में कम से कम एक प्रशासक होना चाहिए।',
+  'Nothing is left to pay': 'कुछ देना बाकी नहीं है।',
+  'Online payment is not available. You can pay at the shop.':
+    'ऑनलाइन भुगतान उपलब्ध नहीं है। आप दुकान पर भुगतान कर सकते हैं।',
+  'Only a finished visit can be refunded. Cancel the booking instead.':
+    'पैसा सिर्फ़ पूरी हुई सेवा का लौटाया जा सकता है। इसकी जगह बुकिंग रद्द करें।',
+  'Only payments from the last {n} hours can be corrected': 'सिर्फ़ पिछले {n} घंटों के भुगतान सुधारे जा सकते हैं।',
+  'Only the person who wrote this down, or a manager, can correct it':
+    'इसे सिर्फ़ लिखने वाले या प्रबंधक सुधार सकते हैं।',
+  'Part of this payment has already been given back': 'इस भुगतान का कुछ हिस्सा पहले ही लौटाया जा चुका है।',
+  'Remove this person’s Kramik role first': 'पहले इनकी Kramik भूमिका हटाएँ।',
+  'Someone else has this case': 'यह मामला किसी और के पास है।',
+  'Someone other than the person who decided must look at an appeal':
+    'दोबारा जाँच वही व्यक्ति नहीं कर सकता जिसने फ़ैसला किया था।',
+  'Take this case first': 'पहले यह मामला लें।',
+  'The new owner has to sign in to Kramik once first': 'नए मालिक को पहले एक बार Kramik में साइन इन करना होगा।',
+  'The payment service does not answer. Try again, or pay at the shop.':
+    'भुगतान सेवा जवाब नहीं दे रही है। फिर कोशिश करें या दुकान पर भुगतान करें।',
+  'This account is not in that state': 'यह खाता अब उस स्थिति में नहीं है।',
+  'This booking is paid at the shop': 'इस बुकिंग का भुगतान दुकान पर होता है।',
+  'This case has ended': 'यह मामला खत्म हो चुका है।',
+  'This case is already closed': 'यह मामला पहले ही बंद है।',
+  'This case is not about a booking': 'यह मामला किसी बुकिंग के बारे में नहीं है।',
+  'This is more than is left to pay': 'यह बाकी राशि से ज़्यादा है।',
+  'This is more than the customer has paid': 'यह ग्राहक के दिए पैसे से ज़्यादा है।',
+  'This person already owns the business': 'ये पहले से इस व्यवसाय के मालिक हैं।',
+  'This person has to sign in to Kramik once first': 'इन्हें पहले एक बार Kramik में साइन इन करना होगा।',
+  'This refund has not failed': 'यह रिफ़ंड विफल नहीं हुआ है।',
+  'This refund is not waiting for another try': 'यह रिफ़ंड दोबारा कोशिश के इंतज़ार में नहीं है।',
+  'This review was already decided': 'इस समीक्षा पर फ़ैसला हो चुका है।',
+  'This review was hidden because it broke the review rules': 'यह समीक्षा नियम तोड़ने के कारण छिपाई गई है।',
+  'This shop asks for an online payment to confirm a booking':
+    'यह दुकान बुकिंग पक्की करने के लिए ऑनलाइन भुगतान माँगती है।',
+  'You belong to this business, so another reviewer must decide':
+    'आप इस व्यवसाय से जुड़े हैं, इसलिए फ़ैसला कोई और करेगा।',
+  'You belong to this business, so someone else must decide': 'आप इस व्यवसाय से जुड़े हैं, इसलिए फ़ैसला कोई और करेगा।',
+  'You cannot block yourself': 'आप खुद को नहीं रोक सकते।',
+  'You have already reported this review': 'आप इस समीक्षा की शिकायत पहले ही कर चुके हैं।',
+  'You own a business. Ask support to move it to someone else first.':
+    'आप एक व्यवसाय के मालिक हैं। पहले सहायता से उसे किसी और के नाम करवाएँ।',
+  'You still work at a shop. Ask its owner to remove you first.':
+    'आप अभी एक दुकान से जुड़े हैं। पहले उसके मालिक से खुद को हटवाएँ।',
+  'Choose {n} to 5 stars': '1 से 5 सितारे चुनें।',
+  'Give a reason of at least {n} characters': 'कम से कम {n} अक्षरों में कारण लिखें।',
+  'Please write a little more': 'कृपया थोड़ा और लिखें।',
+  'Write a message': 'संदेश लिखें।',
+  'Write a reply': 'जवाब लिखें।',
   'One of these services is no longer offered. Please choose again.':
     'इनमें से एक सेवा अब उपलब्ध नहीं है। फिर से चुनें।',
   'This professional is not available. Choose someone else.': 'ये सेवा देने वाले उपलब्ध नहीं हैं। किसी और को चुनें।',
@@ -271,6 +326,10 @@ const hindiMessages: Partial<Record<string, string>> = {
   'Choose today or a later date': 'आज या आगे की तारीख चुनें।',
   'Choose a branch': 'शाखा चुनें।',
   'Choose a category': 'श्रेणी चुनें।',
+  'You can write a review after your visit': 'सेवा पूरी होने के बाद आप समीक्षा लिख सकते हैं।',
+  'Reviews can be written or changed for {n} days after a visit':
+    'सेवा के {n} दिन बाद तक समीक्षा लिखी या बदली जा सकती है।',
+  'You work at this shop, so you cannot review it': 'आप इस दुकान से जुड़े हैं, इसलिए समीक्षा नहीं लिख सकते।',
   'Choose a file': 'फ़ाइल चुनें।',
   'Only for clinics': 'सिर्फ़ क्लिनिक के लिए।',
   'Already has a sign-in': 'इनका साइन-इन पहले से है।',

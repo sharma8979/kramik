@@ -6,3 +6,7 @@ export * from './booking';
 export * from './service';
 export * from './notices';
 export * from './values';
+export * from './money';
+export * from './trust';
+export * from './reports';
+export * from './admin';

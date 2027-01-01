@@ -183,6 +183,8 @@ test('a business goes from registration on a phone to approval, listing and susp
 
   // The reviewer asks for a change first, then approves.
   const a = await as(browser, ADMIN, '/admin');
+  await expect(a).toHaveURL('/admin/overview');
+  await a.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Verification' }).click();
   await expect(a).toHaveURL('/admin/verification');
   await a.getByRole('link', { name }).click();
   await a.getByRole('combobox', { name: 'Decision' }).selectOption('REQUEST_INFO');

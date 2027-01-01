@@ -8,7 +8,6 @@ import {
   listingView,
   localityView,
   page,
-  reviewView,
   type CategoryView,
   type DirectoryQuery,
 } from '@kramik/shared';
@@ -19,11 +18,6 @@ import { Contract, IdParam, Public, Zod } from '../../common/http';
 import { DirectoryService } from './directory.service';
 
 const localityQuery = z.object({ q: z.string().trim().max(80).optional() });
-const pageQuery = z.object({
-  cursor: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-});
-
 @ApiTags('directory')
 @Public()
 @Controller()
@@ -73,20 +67,6 @@ export class DirectoryController {
   @Contract({ response: businessDetail, auth: false })
   branch(@Param('id', IdParam) id: string) {
     return this.directory.branch(id);
-  }
-
-  @Get('businesses/:id/reviews')
-  @Contract({ response: page(reviewView), auth: false })
-  async reviews(@Param('id', IdParam) id: string, @Query(new Zod(pageQuery)) q: z.output<typeof pageQuery>) {
-    const rows = await this.db.review.findMany({
-      where: { businessId: id, moderation: { not: 'HIDDEN' }, business: { verificationStatus: 'VERIFIED' } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: q.limit + 1,
-      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-      select: { id: true, rating: true, comment: true, providerResponse: true, createdAt: true },
-    });
-    const items = rows.slice(0, q.limit);
-    return { items, nextCursor: rows.length > q.limit ? items.at(-1)!.id : null };
   }
 
   /** Photos of listed businesses only. Owners preview drafts through /provider/photos/:id. */

@@ -60,8 +60,8 @@ export const api = <T>(path: string, method = 'GET', body?: unknown, key?: strin
     .catch(asApiError);
 
 /** Private files: fetched with the session, then saved by the browser. */
-export async function download(path: string, name: string) {
-  const res = await request(path, { method: 'GET' }).catch(asApiError);
+export async function download(path: string, name: string, method = 'GET') {
+  const res = await request(path, { method }).catch(asApiError);
   if (!res.ok) await unwrap(res);
   saveFile(await res.blob(), name);
 }

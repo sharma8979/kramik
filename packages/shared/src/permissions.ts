@@ -22,6 +22,7 @@ export const PERMISSIONS = [
   'platform.finance',
   'platform.health',
   'platform.audit',
+  'platform.settings',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -82,6 +83,7 @@ export const ROLE_DEFINITIONS: Record<string, { scope: 'PLATFORM' | 'BUSINESS'; 
         'platform.businesses',
         'platform.health',
         'platform.audit',
+        'platform.settings',
       ],
     },
     verification_reviewer: { scope: 'PLATFORM', permissions: ['platform.verification'] },

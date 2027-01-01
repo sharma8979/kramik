@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 58 models; those for payment, reviews and complaints have no application code yet. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql), [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql), [0004_booking_and_queue](../prisma/migrations/0004_booking_and_queue/migration.sql), [0005_public_wait](../prisma/migrations/0005_public_wait/migration.sql) and [0006_service_and_messages](../prisma/migrations/0006_service_and_messages/migration.sql).
+PostgreSQL 17 with PostGIS and btree_gist. [schema.prisma](../prisma/schema.prisma) defines all 63 models. Rules Prisma cannot express are in [0002_constraints](../prisma/migrations/0002_constraints/migration.sql), [0003_directory_and_verification](../prisma/migrations/0003_directory_and_verification/migration.sql), [0004_booking_and_queue](../prisma/migrations/0004_booking_and_queue/migration.sql), [0005_public_wait](../prisma/migrations/0005_public_wait/migration.sql), [0006_service_and_messages](../prisma/migrations/0006_service_and_messages/migration.sql) and [0007_money_and_trust](../prisma/migrations/0007_money_and_trust/migration.sql).
 
 ```mermaid
 erDiagram
@@ -28,24 +28,31 @@ The diagram shows the main relations only. The schema file is authoritative.
 
 ## Rules the database enforces
 
-| Rule                                                                     | How                                  |
-| ------------------------------------------------------------------------ | ------------------------------------ |
-| A resource cannot be double-booked, nor its shifts overlap               | Exclusion constraints on time ranges |
-| A held slot has an expiry and an owner                                   | Check                                |
-| A booking has one owner, customer or guest; only a walk-in may have none | Check                                |
-| No-show needs a call, no check-in and no start                           | Check                                |
-| Completed means it was started and has an end time                       | Check                                |
-| One active PIN per booking, one active version per service               | Partial unique index                 |
-| A business has one open verification case                                | Partial unique index                 |
-| A resource serves one customer at a time                                 | Partial unique index                 |
-| A booking has one open waitlist entry, and that entry one open offer     | Partial unique indexes               |
-| Starting without a PIN always has a reason, and only then                | Check                                |
-| PIN tries stay within the limit; a used PIN is never also revoked        | Checks                               |
-| A message and a push device belong to one person, customer or guest      | Checks                               |
-| A job has one open price at a time                                       | Partial unique index                 |
-| A cancellation fee never exceeds the price                               | Check                                |
-| Refunds cannot exceed the payment                                        | Trigger                              |
-| Audit, service, payment and refund events cannot be edited or deleted    | Trigger                              |
+| Rule                                                                                              | How                                  |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| A resource cannot be double-booked, nor its shifts overlap                                        | Exclusion constraints on time ranges |
+| A held slot has an expiry and an owner                                                            | Check                                |
+| A booking has one owner, customer or guest; only a walk-in may have none                          | Check                                |
+| No-show needs a call, no check-in and no start                                                    | Check                                |
+| Completed means it was started and has an end time                                                | Check                                |
+| One active PIN per booking, one active version per service                                        | Partial unique index                 |
+| A business has one open verification case                                                         | Partial unique index                 |
+| A resource serves one customer at a time                                                          | Partial unique index                 |
+| A booking has one open waitlist entry, and that entry one open offer                              | Partial unique indexes               |
+| Starting without a PIN always has a reason, and only then                                         | Check                                |
+| PIN tries stay within the limit; a used PIN is never also revoked                                 | Checks                               |
+| A message and a push device belong to one person, customer or guest                               | Checks                               |
+| A job has one open price at a time                                                                | Partial unique index                 |
+| A cancellation fee never exceeds the price                                                        | Check                                |
+| Refunds cannot exceed the payment                                                                 | Trigger                              |
+| A received payment never changes; only its settlement date may be filled in                       | Trigger                              |
+| A payment written down at the shop names who wrote it, and never counts as confirmed by a gateway | Checks                               |
+| One open payment order for each hold and each booking                                             | Partial unique indexes               |
+| The same money problem is listed once                                                             | Unique index                         |
+| What was taken off a price never exceeds it                                                       | Check                                |
+| A hidden review always has a reason; one person reports a review once                             | Check, unique constraint             |
+| A complaint belongs to an account or a booking                                                    | Check                                |
+| Audit, service, payment, refund and complaint events cannot be edited or deleted                  | Trigger                              |
 
 These SQL functions are the only source for their answers:
 

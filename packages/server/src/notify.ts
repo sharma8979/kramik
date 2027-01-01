@@ -8,21 +8,25 @@ import { emit } from './outbox';
 import type { PushAdapter, PushTarget, SendResult } from './push';
 import { boardConfidence } from './queue';
 import type { SmsAdapter } from './sms';
+import type { Owner } from './steps';
 
 const MINUTE = 60_000;
 /** A person's stored reminder choice that means "whatever the shop suggests". */
 export const SHOP_REMINDERS = 0;
 const DEVICES = { where: { revokedAt: null } };
 const PERSON = { notificationPreferences: true, pushSubscriptions: DEVICES } satisfies Prisma.UserInclude;
+const GUEST = { linkedUser: { include: PERSON } } satisfies Prisma.GuestSessionInclude;
+const SHOP = { business: { include: { category: true } } } satisfies Prisma.BranchInclude;
 const BOOKING = {
   queueEntry: true,
-  branch: { include: { business: { include: { category: true } } } },
+  branch: { include: SHOP },
   customer: { include: PERSON },
-  guestSession: { include: { linkedUser: { include: PERSON } } },
+  guestSession: { include: GUEST },
 } satisfies Prisma.BookingInclude;
 type Loaded = Prisma.BookingGetPayload<{ include: typeof BOOKING }>;
+type Person = NonNullable<Awaited<ReturnType<typeof recipient>>>;
 
-/** Who is told about a booking, and what they agreed to. Null for a walk-in nobody has linked to a phone. */
+/** Who is told, and what they agreed to. Null for a walk-in nobody has linked to a phone. */
 async function recipient(db: Db | Tx, b: Pick<Loaded, 'customer' | 'guestSession'>) {
   const user = b.customer ?? b.guestSession?.linkedUser;
   if (user) {
@@ -56,47 +60,62 @@ async function recipient(db: Db | Tx, b: Pick<Loaded, 'customer' | 'guestSession
       }
     : null;
 }
-const channelsFor = (
-  r: NonNullable<Awaited<ReturnType<typeof recipient>>>,
-  type: NoticeType,
-  quiet: boolean,
-): NotificationChannel[] => {
+const channelsFor = (r: Person, type: NoticeType, quiet: boolean): NotificationChannel[] => {
   const reach = quiet ? 'app' : reachOf(type);
   if (reach === 'app') return [];
   if (r.push && r.devices.length) return ['PUSH'];
   return reach === 'urgent' && r.sms && r.phone ? ['SMS'] : [];
 };
 
+interface Notice {
+  type: NoticeType;
+  key: string;
+  data?: NoticeData;
+  generation?: number;
+  /** The person did this themselves, so it only goes to the inbox. */
+  quiet?: boolean;
+}
+const aboutShop = (b: Loaded['branch']): NoticeData => ({
+  shop: b.business.name,
+  discreet: b.business.category.requiresClinicalVerification ? 1 : null,
+  timezone: b.timezone,
+});
 /**
  * Puts a message in the person's inbox and queues it for the ways they agreed to. `key` names the occasion: the same
  * occasion never produces a second message, however often its event arrives.
  */
-export async function notify(
-  tx: Tx,
-  o: {
-    bookingId: string;
-    type: NoticeType;
-    key: string;
-    data?: NoticeData;
-    generation?: number;
-    /** The person did this themselves, so it only goes to the inbox. */
-    quiet?: boolean;
-  },
-): Promise<boolean> {
+export async function notify(tx: Tx, o: Notice & { bookingId: string }): Promise<boolean> {
   const b = await tx.booking.findUnique({ where: { id: o.bookingId }, include: BOOKING });
   const r = b && (await recipient(tx, b));
   if (!b || !r) return false;
-  const data: NoticeData = {
-    shop: b.branch.business.name,
-    discreet: b.branch.business.category.requiresClinicalVerification ? 1 : null,
-    reference: b.reference,
-    token: b.queueEntry!.tokenNumber,
-    timezone: b.branch.timezone,
-    ...o.data,
-  };
+  const about = { ...aboutShop(b.branch), reference: b.reference, token: b.queueEntry!.tokenNumber };
+  return post(tx, r, { ...o, branchId: b.branchId, data: { ...about, ...o.data } });
+}
+/** For things that are not about one booking: a payment that came too late, or an answer to a request. */
+export async function notifyOwner(
+  tx: Tx,
+  o: Notice & { owner: Owner; branchId: string | null },
+): Promise<boolean> {
+  const id = 'customerId' in o.owner ? o.owner.customerId : o.owner.guestSessionId;
+  const r = await recipient(
+    tx,
+    'customerId' in o.owner
+      ? { customer: await tx.user.findUnique({ where: { id }, include: PERSON }), guestSession: null }
+      : { customer: null, guestSession: await tx.guestSession.findUnique({ where: { id }, include: GUEST }) },
+  );
+  if (!r) return false;
+  const branch = o.branchId && (await tx.branch.findUnique({ where: { id: o.branchId }, include: SHOP }));
+  return post(tx, r, { ...o, bookingId: null, data: { ...(branch ? aboutShop(branch) : {}), ...o.data } });
+}
+async function post(
+  tx: Tx,
+  r: Person,
+  o: Notice & { bookingId: string | null; branchId: string | null; data: NoticeData },
+): Promise<boolean> {
+  const { data } = o;
   const base = {
     ...r.owner,
-    bookingId: b.id,
+    bookingId: o.bookingId,
     eventType: o.type,
     data: data as Prisma.InputJsonObject,
     scheduledAt: new Date(),
@@ -130,7 +149,7 @@ export async function notify(
     aggregateType: 'inbox',
     aggregateId: r.inbox,
     eventType: 'notification.new',
-    branchId: b.branchId,
+    branchId: o.branchId ?? undefined,
     payload: {},
   });
   return true;
@@ -144,7 +163,13 @@ interface Happened {
   payload: unknown;
 }
 export async function notifyOf(tx: Tx, e: Happened) {
-  const p = (e.payload ?? {}) as { by?: string; exception?: string; stage?: string };
+  const p = (e.payload ?? {}) as {
+    by?: string;
+    exception?: string;
+    stage?: string;
+    amountMinor?: number;
+    atShop?: boolean;
+  };
   const b = await tx.booking.findUnique({
     where: { id: e.aggregateId },
     include: { queueEntry: true, branch: true },
@@ -188,6 +213,14 @@ export async function notifyOf(tx: Tx, e: Happened) {
       return void (await say(p.exception ? 'STARTED_WITHOUT_PIN' : 'STARTED', { time: iso(b.startedAt) }));
     case 'service.completed':
       return void (await say('COMPLETED', { time: iso(b.completedAt) }));
+    case 'payment.captured':
+      return void (await say('PAYMENT_RECEIVED', { amountMinor: p.amountMinor! }));
+    case 'payment.refunding':
+      // Money that was paid at the counter is handed back there, so nothing is on its way.
+      if (!p.atShop) await say('REFUND_STARTED', { amountMinor: p.amountMinor! });
+      return;
+    case 'payment.refunded':
+      return void (await say('REFUND_DONE', { amountMinor: p.amountMinor! }));
     case 'job.updated': {
       const job = await tx.jobStatusEvent.findFirst({
         where: { bookingId: b.id, estimatedPickup: { not: null } },
@@ -338,13 +371,18 @@ export async function deliverDue(
   for (const { id } of due) {
     const n = await db.notification.findUniqueOrThrow({
       where: { id },
-      include: { booking: { include: BOOKING } },
+      include: {
+        booking: { include: BOOKING },
+        recipientUser: { include: PERSON },
+        guestSession: { include: GUEST },
+      },
     });
     const type = n.eventType as NoticeType;
     const b = n.booking;
-    const r = b && (await recipient(db, b));
+    const data = n.data as NoticeData;
+    const r = await recipient(db, b ?? { customer: n.recipientUser, guestSession: n.guestSession });
     const agreed = r && (n.channel === 'PUSH' ? r.push : r.sms && !!r.phone);
-    if (!b || !agreed || !(await stillTrue(db, type, b, n.data as NoticeData, n.generation))) {
+    if (!agreed || (b && !(await stillTrue(db, type, b, data, n.generation)))) {
       await db.notification.update({ where: { id }, data: { status: 'OBSOLETE', leaseUntil: null } });
       continue;
     }
@@ -355,7 +393,7 @@ export async function deliverDue(
           ? await sendPush(db, push, c.SESSION_SECRET, r.devices, {
               title: n.title,
               body: n.body,
-              url: `/bookings/${b.id}`,
+              url: b ? `/bookings/${b.id}` : data.caseId ? `/support/${data.caseId}` : '/notifications',
             })
           : await sms.sendText(r.phone!, { title: n.title, body: n.body });
     } catch (e) {
@@ -390,7 +428,7 @@ export async function deliverDue(
           data: [
             {
               ...r.owner,
-              bookingId: b.id,
+              bookingId: n.bookingId,
               eventType: type,
               channel: 'SMS',
               title: n.title,

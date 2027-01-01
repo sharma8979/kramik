@@ -71,6 +71,28 @@ Durations come from the shop’s own list until a service has 10 finished visits
 
 The 15 minutes is `QUEUE_STALE_AFTER_SECONDS`; the first limit is a third of it.
 
+## Money
+
+The money of a booking is separate from its status. `packages/domain/src/money.ts` works it out from what is owed, what arrived and what went back, so it can never contradict the payments.
+
+| State                                        | Meaning                                                     |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| NOT_REQUIRED                                 | Nothing is owed                                             |
+| UNPAID, PART_PAID, PAID                      | Nothing, a part or everything has arrived                   |
+| PENDING, FAILED                              | An online order is open, or the last try did not go through |
+| REFUND_PENDING, PARTIALLY_REFUNDED, REFUNDED | Money is on its way back, or has arrived                    |
+
+1. **Paying first.** The order takes its amount from the hold. The booking is made only when the money is confirmed. The page that the customer returns to proves nothing.
+2. **Too late.** If the hold has ended, the worker tries to give the same time again. If it is taken, everything goes back and the customer is told.
+3. **Paid at the shop.** Staff write down what they received. It is shown as “recorded by the shop”, never as confirmed by a payment company. A mistake can be corrected for 24 hours.
+4. **After a change.** Cancelling, missing a visit, or a lower final price gives back what is above the amount owed. The late fee kept is never more than what was paid.
+5. **Giving back.** An online payment goes back through the gateway, with a key that stops it from being paid twice, and growing pauses between tries. Money paid at the shop is handed back there, and staff confirm it.
+6. **What does not fit** (a wrong amount, an unknown order, a second payment, a refund that keeps failing) becomes a case for a person in Finance. Nothing is corrected quietly.
+
+## Complaints
+
+`OPEN` → `ASSIGNED` → `RESOLVED` or `CLOSED`, with `AWAITING_CUSTOMER` in between when an answer is needed. After `RESOLVED` the customer can ask once, within 14 days, for a second look (`APPEALED`), which another person must take if there is one. The shop sees only cases about a visit, or those support asked it about. Internal notes never leave Kramik.
+
 ## Messages
 
 | Step    | What happens                                                                                                                            |

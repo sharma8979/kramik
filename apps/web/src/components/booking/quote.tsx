@@ -37,17 +37,20 @@ export function PolicyNotes({
   policy,
   mode,
   estimate,
+  atShop,
 }: {
   policy: BookingView['policy'];
   mode: BookingView['track']['mode'];
   estimate: boolean;
+  /** Nothing is paid online for this booking. */
+  atShop: boolean;
 }) {
   const { t } = useT();
   const { freeUntilMinutesBefore, lateFeePercent } = policy.cancellation;
   return (
     <ul className="space-y-1.5 text-muted-strong">
       {estimate && <li>{t('priceAtShop')}</li>}
-      <li>{t('payAtShopNote')}</li>
+      {atShop && <li>{t('payAtShopNote')}</li>}
       {mode !== 'DROP_OFF' && <li>{t('policyGrace', { n: policy.graceMinutes })}</li>}
       {mode === 'FIXED' && <li>{t('policyCancel', { n: freeUntilMinutesBefore })}</li>}
       {mode === 'FIXED' && lateFeePercent > 0 && <li>{t('policyFee', { n: lateFeePercent })}</li>}

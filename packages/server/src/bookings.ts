@@ -1,9 +1,17 @@
-import { cancellationFee, deferredKey, type Actor as ActorKind } from '@kramik/domain';
-import type { HoldInput, PolicyRules, QuoteView } from '@kramik/shared';
+import { advance, cancellationFee, deferredKey, type Actor as ActorKind } from '@kramik/domain';
+import {
+  payRulesOf,
+  type HoldInput,
+  type OnlinePayment,
+  type PolicyRules,
+  type QuoteView,
+} from '@kramik/shared';
 import type { Booking, Prisma } from '@prisma/client';
 import { audit } from './audit';
 import type { Db, Tx } from './db';
 import { AppError, notFound } from './errors';
+import { flagOn } from './flags';
+import { booksOf } from './money';
 import { emit } from './outbox';
 import {
   callable,
@@ -18,6 +26,7 @@ import {
   type Board,
 } from './queue';
 import { remindBranch } from './notify';
+import { finishMoney } from './receipts';
 import {
   arrive,
   bump,
@@ -184,12 +193,16 @@ export async function confirmHold(
     owner: Owner;
     actor: Actor;
     attendee?: { id: string } | { name: string; relationship: string } | null;
+    /** Only set by the payment code, once the money has really arrived. */
+    paid?: boolean;
   },
   c: QueueConfig,
 ): Promise<string> {
   await lockAndExpire(tx, (await ownedHold(tx, o.holdId, o.owner)).branchId);
   const hold = await ownedHold(tx, o.holdId, o.owner);
   if (hold.booking) return hold.booking.id;
+  if (!o.paid && (await payOnlineNow(tx, hold)).online === 'REQUIRED')
+    throw new AppError('PAYMENT_REQUIRED', 'This shop asks for an online payment to confirm a booking');
   const board = await loadBoard(tx, hold.branchId, { at: hold.startAt ?? undefined });
   if (hold.status !== 'ACTIVE' || hold.expiresAt.getTime() <= board.now)
     throw new AppError('EXPIRED', 'Your reserved time has ended. Please choose again.');
@@ -255,6 +268,20 @@ export async function confirmHold(
   await tx.bookingHold.update({ where: { id: hold.id }, data: { status: 'CONSUMED' } });
   await refresh(tx, hold.branchId, o.actor, c);
   return id;
+}
+
+/** What a held booking can or must pay online before it is confirmed. */
+export async function payOnlineNow(
+  db: Db | Tx,
+  h: { policyVersionId: string; totalAmountMinor: number },
+): Promise<{ online: OnlinePayment; nowMinor: number }> {
+  const { rules } = await db.policyVersion.findUniqueOrThrow({ where: { id: h.policyVersionId } });
+  const pay = payRulesOf(rules as unknown as PolicyRules);
+  const nowMinor = advance(h.totalAmountMinor, pay.advancePercent);
+  // Work that is priced later has nothing to pay yet.
+  if (pay.online === 'OFF' || nowMinor <= 0 || !(await flagOn(db, 'online_payments')))
+    return { online: 'OFF', nowMinor: 0 };
+  return { online: pay.online, nowMinor };
 }
 
 /** Shared by online, guest, QR and walk-in bookings, so everyone enters the same queue with the same token series. */
@@ -346,6 +373,7 @@ export async function cancel(
   });
   await tx.queueEntry.update({ where: { bookingId: b.id }, data: { eligibility: 'DONE', position: null } });
   await record(tx, done, 'CANCELLED', o.actor, { reason: o.reason, metadata: { feeMinor: fee } });
+  await finishMoney(tx, b.id, 'CANCELLED', o.actor);
   await refresh(tx, b.branchId, o.actor, c);
 }
 
@@ -487,6 +515,8 @@ async function moveTo(
       estimatedStart: new Date(slot.start),
       estimatedStartLow: null,
       estimatedStartHigh: null,
+      firstLow: null,
+      firstHigh: null,
       estimatedEnd: new Date(slot.end),
     },
   });
@@ -557,7 +587,7 @@ export async function defer(tx: Tx, o: { bookingId: string; minutes: number; act
   });
   await tx.queueEntry.update({
     where: { bookingId: b.id },
-    data: { orderKey: BigInt(d.orderKey), notBefore: new Date(d.readyAt) },
+    data: { orderKey: BigInt(d.orderKey), notBefore: new Date(d.readyAt), firstLow: null, firstHigh: null },
   });
   await record(tx, later, 'DEFERRED', o.actor, { metadata: { minutes: o.minutes } });
   await refresh(tx, b.branchId, o.actor, c);
@@ -659,7 +689,10 @@ export async function noShow(
   if (b.status === 'NO_SHOW') return;
   step(b, 'NO_SHOW', o.actor, await clock(tx), { callCommunicated: !!b.callSeenAt || !!o.told });
   await release(tx, b.id);
-  const done = await bump(tx, b.id, { status: 'NO_SHOW' });
+  // Someone who did not come owes what a late cancellation costs, but never more than they have already paid.
+  const { collectedMinor } = await booksOf(tx, b);
+  const lateFee = Math.round((b.totalAmountMinor * b.rules.cancellation.lateFeePercent) / 100);
+  const done = await bump(tx, b.id, { status: 'NO_SHOW', cancelFeeMinor: Math.min(collectedMinor, lateFee) });
   await tx.queueEntry.update({ where: { bookingId: b.id }, data: { eligibility: 'DONE', position: null } });
   await record(tx, done, 'NO_SHOW', o.actor, {
     metadata: {
@@ -668,6 +701,7 @@ export async function noShow(
       ...(b.callSeenAt ? { seenAt: b.callSeenAt.toISOString() } : {}),
     },
   });
+  await finishMoney(tx, b.id, 'NO_SHOW', o.actor);
   await refresh(tx, b.branchId, o.actor, c);
 }
 /** Gives a booking to someone else, or to whoever is free first. A customer's own choice needs their agreement. */

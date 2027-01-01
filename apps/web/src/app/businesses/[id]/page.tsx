@@ -1,5 +1,5 @@
 'use client';
-import type { BusinessDetail, ListingView, Page } from '@kramik/shared';
+import type { BusinessDetail, ListingView } from '@kramik/shared';
 import { DAYS } from '@kramik/shared/values';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Heart, Navigation, Phone } from 'lucide-react';
@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { OpenState, Photo, Rating, Wait } from '@/components/listing';
 import { useT } from '@/components/providers';
+import { Reliability } from '@/components/reliability';
+import { PublicReviews } from '@/components/reviews';
 import { Alert, Badge, Button, buttonClass, cn, Failure, Section, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { dateTime, directionsUrl, hoursText, priceText } from '@/lib/format';
@@ -47,42 +49,6 @@ function SaveButton({ id }: { id: string }) {
       </Button>
       {toggle.isError && <Alert>{err(toggle.error)}</Alert>}
     </>
-  );
-}
-interface ReviewRow {
-  id: string;
-  rating: number;
-  comment: string | null;
-  providerResponse: string | null;
-  createdAt: string;
-}
-function Reviews({ id, rating }: { id: string; rating: BusinessDetail['rating'] }) {
-  const { t, lang } = useT();
-  const q = useQuery({
-    queryKey: ['reviews', id],
-    queryFn: () => api<Page<ReviewRow>>(`/businesses/${id}/reviews`),
-    enabled: rating.count > 0,
-  });
-  if (!rating.count) return <p className="text-muted-strong">{t('noReviews')}</p>;
-  if (q.isError) return <Failure error={q.error} retry={() => void q.refetch()} />;
-  if (!q.data) return <Skeleton rows={2} />;
-  return (
-    <ul className="divide-y divide-line">
-      {q.data.items.map((r) => (
-        <li key={r.id} className="py-4">
-          <p className="font-medium tabular-nums">
-            {r.rating}/5{' '}
-            <span className="ml-2 text-sm font-normal text-muted-strong">
-              {dateTime(r.createdAt, lang, 'date')}
-            </span>
-          </p>
-          {r.comment && <p className="mt-1">{r.comment}</p>}
-          {r.providerResponse && (
-            <p className="mt-2 rounded-lg bg-surface p-3 text-sm">{r.providerResponse}</p>
-          )}
-        </li>
-      ))}
-    </ul>
   );
 }
 function Branch({
@@ -196,6 +162,7 @@ function Branch({
             {b.policy.cancellation.lateFeePercent > 0 && (
               <li>{t('policyFee', { n: b.policy.cancellation.lateFeePercent })}</li>
             )}
+            <li>{t(`shopPay_${b.payOnline}`)}</li>
           </ul>
           {b.accessibility.length > 0 && (
             <>
@@ -273,8 +240,9 @@ export default function BusinessPage() {
           {b.branches.map((x) => (
             <Branch key={x.id} b={x} many={b.branches.length > 1} bookable={b.categoryOpen} />
           ))}
+          <Reliability r={b.reliability} id="reliability" />
           <Section id="reviews" title={t('reviews')}>
-            <Reviews id={b.id} rating={b.rating} />
+            <PublicReviews id={b.id} />
           </Section>
         </div>
       )}

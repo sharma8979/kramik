@@ -49,6 +49,11 @@ export const dayText = (day: string, lang: Lang, weekday: 'short' | 'long' = 'sh
   new Intl.DateTimeFormat(locale(lang), { weekday, day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
     new Date(`${day}T00:00:00Z`),
   );
+/** "January 2027" for "2027-01". */
+export const monthText = (month: string, lang: Lang) =>
+  new Intl.DateTimeFormat(locale(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${month}-01T00:00:00Z`),
+  );
 export const addDays = (day: string, n: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** "Today, 10:45 am" or "Tue, 5 Jan, 10:45 am". `now` is the server's clock. */

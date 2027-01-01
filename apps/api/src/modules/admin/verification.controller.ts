@@ -1,9 +1,20 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { AppError, audit, notFound, withTx, type Db, type StorageAdapter } from '@kramik/server';
+import {
+  AppError,
+  audit,
+  cancel,
+  notFound,
+  SYSTEM,
+  withTx,
+  type Config,
+  type Db,
+  type StorageAdapter,
+} from '@kramik/server';
 import {
   adminBusinessView,
   businessStatusInput,
+  businessStatusResult,
   decisionInput,
   page,
   verificationDetail,
@@ -17,7 +28,7 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { AccessService } from '../../common/access.service';
-import { DB, STORAGE } from '../../common/tokens';
+import { CONFIG, DB, STORAGE } from '../../common/tokens';
 import { Contract, CurrentUser, IdParam, TraceId, Zod, type Principal } from '../../common/http';
 import { sendPrivate } from '../provider/business.controller';
 import { BusinessService } from '../provider/business.service';
@@ -44,6 +55,7 @@ export class VerificationController {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(STORAGE) private readonly storage: StorageAdapter,
+    @Inject(CONFIG) private readonly config: Config,
     private readonly access: AccessService,
     private readonly businesses: BusinessService,
   ) {}
@@ -243,10 +255,10 @@ export class VerificationController {
     };
   }
 
-  /** Suspension removes the listing at once. Accepted bookings are kept for people to resolve (from M2). */
+  /** Suspension removes the listing at once. Accepted bookings stay unless whoever decides also cancels them. */
   @Post('businesses/:id/status')
   @HttpCode(200)
-  @Contract({ body: businessStatusInput })
+  @Contract({ body: businessStatusInput, response: businessStatusResult })
   async status(
     @CurrentUser() p: Principal,
     @TraceId() traceId: string,
@@ -256,7 +268,7 @@ export class VerificationController {
     await this.access.requirePlatform(p.userId, 'platform.businesses');
     const suspend = body.action === 'SUSPEND';
     if (!(await this.db.business.count({ where: { id } }))) throw notFound('Business');
-    return withTx(this.db, async (tx) => {
+    await withTx(this.db, async (tx) => {
       const { count } = await tx.business.updateMany({
         where: { id, verificationStatus: suspend ? 'VERIFIED' : 'SUSPENDED' },
         data: { verificationStatus: suspend ? 'SUSPENDED' : 'VERIFIED' },
@@ -273,9 +285,27 @@ export class VerificationController {
         targetId: id,
         businessId: id,
         reason: body.reason,
+        changes: suspend ? { cancelOpen: body.cancelOpen } : {},
         traceId,
       });
-      return { id, status: suspend ? 'SUSPENDED' : 'VERIFIED' };
     });
+    let cancelled = 0;
+    if (suspend && body.cancelOpen) {
+      const open = await this.db.booking.findMany({
+        where: { branch: { businessId: id }, status: { in: ['SCHEDULED', 'WAITING', 'CALLED'] } },
+        select: { id: true },
+      });
+      // One at a time, so no shop stays locked for long. Customers are told, and what they paid goes back.
+      for (const b of open) {
+        await withTx(this.db, (tx) =>
+          cancel(tx, { bookingId: b.id, actor: SYSTEM, reason: 'SHOP_SUSPENDED' }, this.config),
+        );
+        cancelled++;
+      }
+    }
+    const open = await this.db.booking.count({
+      where: { branch: { businessId: id }, status: { in: ['SCHEDULED', 'WAITING', 'CALLED', 'IN_SERVICE'] } },
+    });
+    return { id, status: suspend ? ('SUSPENDED' as const) : ('VERIFIED' as const), cancelled, open };
   }
 }

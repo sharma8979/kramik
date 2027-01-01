@@ -34,6 +34,10 @@ flowchart LR
 
 Every 30 seconds (`QUEUE_SWEEP_SECONDS`) the worker also handles what only time changes: expired holds and offers, no-shows, bookings left from yesterday, drifting estimates and reminders. Messages that are due go out every second.
 
+Payments follow the same path. `PaymentGateway` in `packages/server/src/gateway.ts` is the only door to a payment company, and only a simulator exists. Money counts as received when a signed message arrives at `/webhooks/payment`, or when the worker asks the gateway itself. It looks every 5 seconds for refunds that are due and for open orders it has not asked about in the last minute. Both end in the same function, so it does not matter which comes first or how often. See [STATE_AND_QUEUE.md](STATE_AND_QUEUE.md#money).
+
+The worker leaves a sign of life in `system_signals` every 15 seconds. The administrator’s System page and the warnings on the overview read it.
+
 PostgreSQL is the source of truth. Uploaded files go through `StorageAdapter`; only a local-folder adapter exists. Redis holds rate limits, queues and the development message list.
 
 ## Not built yet

@@ -3,6 +3,7 @@ import type { JobActionInput } from '@kramik/shared';
 import type { Booking, JobStatusEvent, Prisma, Quote } from '@prisma/client';
 import type { Db, Tx } from './db';
 import { AppError } from './errors';
+import { finishMoney } from './receipts';
 import { mayExcept, usePin, type Checked, type PinConfig, type Rights } from './service';
 import { bump, clock, open, openForStaff, record, type Actor } from './steps';
 
@@ -195,6 +196,7 @@ export async function advanceJob(
         where: { bookingId: b.id },
         data: { eligibility: 'DONE', position: null },
       });
+      await finishMoney(tx, b.id, 'LOWER_PRICE', actor);
       break;
     }
     case 'CLOSE':

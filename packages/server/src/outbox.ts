@@ -33,26 +33,29 @@ export async function dispatchOutbox(
       where: { id: { in: ids.map((r) => r.id) } },
       orderBy: { createdAt: 'asc' },
     });
-    let delivered = 0;
-    for (const e of rows) {
+    // Together, not one by one: after an outage the newest change waits for all the older ones.
+    const results = await Promise.allSettled(rows.map((e) => deliver(e)));
+    const sent = rows.filter((_, i) => results[i]!.status === 'fulfilled').map((e) => e.id);
+    if (sent.length)
+      await tx.outboxEvent.updateMany({
+        where: { id: { in: sent } },
+        data: { processedAt: new Date(), attempts: { increment: 1 } },
+      });
+    for (const [i, r] of results.entries()) {
+      if (r.status === 'fulfilled') continue;
+      const e = rows[i]!;
       const attempts = e.attempts + 1;
-      try {
-        await deliver(e);
-        await tx.outboxEvent.update({ where: { id: e.id }, data: { processedAt: new Date(), attempts } });
-        delivered++;
-      } catch (err) {
-        await tx.outboxEvent.update({
-          where: { id: e.id },
-          data: {
-            attempts,
-            lastError: (err instanceof Error ? err.message : 'unknown').slice(0, 300),
-            availableAt: new Date(Date.now() + Math.min(60_000, 2 ** attempts * 250)),
-            deadAt: attempts >= opts.maxAttempts ? new Date() : null,
-          },
-        });
-      }
+      await tx.outboxEvent.update({
+        where: { id: e.id },
+        data: {
+          attempts,
+          lastError: (r.reason instanceof Error ? r.reason.message : 'unknown').slice(0, 300),
+          availableAt: new Date(Date.now() + Math.min(60_000, 2 ** attempts * 250)),
+          deadAt: attempts >= opts.maxAttempts ? new Date() : null,
+        },
+      });
     }
-    return { delivered, failed: rows.length - delivered };
+    return { delivered: sent.length, failed: rows.length - sent.length };
   });
 }
 

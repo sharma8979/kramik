@@ -3,6 +3,7 @@ import { GeistSans } from 'geist/font/sans';
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
+import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 import { Providers } from '@/components/providers';
 import { LANG_COOKIE, type Lang } from '@/lib/i18n';
@@ -21,9 +22,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <Providers lang={lang}>
           <Header />
-          <main id="main" tabIndex={-1} className="pb-24 outline-none md:pb-0">
+          <main id="main" tabIndex={-1} className="min-h-[60vh] outline-none">
             {children}
           </main>
+          <Footer />
         </Providers>
       </body>
     </html>

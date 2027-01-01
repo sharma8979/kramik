@@ -1,9 +1,9 @@
 'use client';
 import type { PolicyRules } from '@kramik/shared';
-import { BOOKING_MODES } from '@kramik/shared/values';
+import { BOOKING_MODES, ONLINE_PAYMENT } from '@kramik/shared/values';
 import { num } from './provider/common';
 import { useT } from './providers';
-import { Check, Field } from './ui';
+import { Check, Field, Select } from './ui';
 
 /** The rules a branch may choose. Category editors add the rest with `CategoryOnlyFields`. */
 export const readBranchRules = (f: FormData) => ({
@@ -15,6 +15,7 @@ export const readBranchRules = (f: FormData) => ({
     freeUntilMinutesBefore: num(f, 'freeUntilMinutesBefore'),
     lateFeePercent: num(f, 'lateFeePercent'),
   },
+  payment: { online: f.get('payOnline'), advancePercent: num(f, 'advancePercent') },
 });
 type FieldError = (k: string) => string | undefined;
 export function PolicyFields({
@@ -74,6 +75,21 @@ export function PolicyFields({
           0,
           max.lateFeePercent,
         )}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Select
+          name="payOnline"
+          label={t('payOnlineRule')}
+          hint={t('payOnlineRuleHint')}
+          defaultValue={rules.payment?.online ?? 'OFF'}
+        >
+          {ONLINE_PAYMENT.map((k) => (
+            <option key={k} value={k}>
+              {t(`payRule_${k}`)}
+            </option>
+          ))}
+        </Select>
+        {n('advancePercent', t('advancePercent'), rules.payment?.advancePercent ?? 100, 10, 100)}
       </div>
       <fieldset>
         <legend className="text-sm font-medium">{t('reminders')}</legend>

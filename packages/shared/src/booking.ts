@@ -9,6 +9,7 @@ import {
   CONFIDENCES,
   DEFER_MINUTES,
   JOB_STAGES,
+  ONLINE_PAYMENT,
   OUTCOMES,
   RELATIONSHIPS,
   START_EXCEPTIONS,
@@ -162,6 +163,8 @@ export const holdView = z.object({
   now: when,
   quote: quoteView,
   policy: policyRules.pick({ graceMinutes: true, cancellation: true }),
+  /** What can or must be paid online now. */
+  payment: z.object({ online: z.enum(ONLINE_PAYMENT), nowMinor: paise }),
   shop: shopView,
   eta: etaView.nullable(),
 });

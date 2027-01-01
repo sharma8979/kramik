@@ -1,12 +1,15 @@
 import {
   branchesToSweep,
+  createGateway,
   createPush,
   createSms,
   deliverDue,
   makeOffers,
   notifyOf,
   publishLive,
+  reconcile,
   remindBranch,
+  signal,
   sweepBranch,
   withTx,
   type Config,
@@ -34,15 +37,18 @@ const TELLS_CUSTOMER = [
   'service.started',
   'service.completed',
   'job.updated',
+  'payment.captured',
+  'payment.refunding',
+  'payment.refunded',
 ];
 
 /** Reacts to committed events: tells open pages to refresh, and offers freed times to people waiting for one. */
 export const queueConsumers = (config: Config, redis: Redis): Consumer[] => [
   {
     name: 'live',
-    handles: (type) => /^(queue|booking|offer|service|job|notification)\./.test(type),
+    handles: (type) => /^(queue|booking|offer|service|job|payment|notification)\./.test(type),
     effect: async (_tx, e) => {
-      if (!e.branchId) return;
+      if (!e.branchId && e.aggregateType !== 'inbox') return;
       await publishLive(redis, config.REDIS_URL, {
         eventId: e.eventId,
         type: e.eventType,
@@ -80,9 +86,10 @@ export async function sweep(db: Db, config: Config, log: Logger) {
     );
 }
 
-/** The two repeating jobs: what time alone changes, and messages that are due. */
+/** The repeating jobs: what time alone changes, messages that are due, and money that is still on its way. */
 export const periodicWork = (config: Config, redis: Redis): Periodic[] => {
   const senders = { push: createPush(config, redis), sms: createSms(config, redis) };
+  const gateway = createGateway(config, redis);
   return [
     { name: 'sweep', everySeconds: config.QUEUE_SWEEP_SECONDS, run: (db, log) => sweep(db, config, log) },
     {
@@ -92,5 +99,8 @@ export const periodicWork = (config: Config, redis: Redis): Periodic[] => {
         while (await deliverDue(db, senders, config, log));
       },
     },
+    { name: 'payments', everySeconds: 5, run: (db, log) => reconcile(db, gateway, config, log) },
+    // The health page shows when this last happened, so a stopped worker is noticed.
+    { name: 'pulse', everySeconds: 15, run: async (db) => void (await signal(db, 'worker')) },
   ];
 };

@@ -11,6 +11,7 @@ import { keyedDigest, safeEqual, seal, sixDigitCode, unseal } from './crypto';
 import type { Tx } from './db';
 import { AppError } from './errors';
 import { loadBoard } from './queue';
+import { finishMoney } from './receipts';
 import {
   arrive,
   bump,
@@ -487,6 +488,7 @@ export async function completeService(
     reason: note ?? undefined,
     metadata: { outcome, agreedMinor: b.totalAmountMinor, finalMinor: amount, customerAgreed },
   });
+  await finishMoney(tx, b.id, 'LOWER_PRICE', o.actor);
   if (outcome === 'DONE' && items.length === 1 && b.startMethod !== 'EXCEPTION')
     await learn(tx, items[0]!.serviceVersion.serviceId, items[0]!.serviceVersion.durationMin);
   await refresh(tx, b.branchId, o.actor, c);

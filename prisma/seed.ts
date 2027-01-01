@@ -202,6 +202,8 @@ export const DEMO_USERS = {
   professional: '+919000000004',
   admin: '+919000000005',
   otherOwner: '+919000000006',
+  support: '+919000000007',
+  finance: '+919000000008',
 } as const;
 
 export async function seedDemo(db: Db) {
@@ -212,6 +214,8 @@ export async function seedDemo(db: Db) {
     professional: 'Imran (demo)',
     admin: 'Demo Admin',
     otherOwner: 'Second Owner',
+    support: 'Demo Support',
+    finance: 'Demo Finance',
   };
   for (const [k, phone] of Object.entries(DEMO_USERS))
     await db.user.upsert({
@@ -228,6 +232,8 @@ export async function seedDemo(db: Db) {
     });
   };
   await member('admin', 'platform_admin');
+  await member('support', 'support_agent');
+  await member('finance', 'finance_agent');
 
   for (const d of DEMO) {
     const businessId = seedId(`biz:${d.key}`);

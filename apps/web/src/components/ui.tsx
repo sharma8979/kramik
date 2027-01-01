@@ -127,6 +127,18 @@ export function Failure({ error, retry }: { error: unknown; retry: () => void })
     </div>
   );
 }
+/** Shown instead of a page that this person's role does not include. */
+export function NoAccess({ nothing }: { nothing?: boolean }) {
+  const { t } = useT();
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-medium tracking-tight">{t(nothing ? 'adminNothing' : 'noAccess')}</h1>
+      <Link className={buttonClass('secondary')} href="/">
+        {t('goHome')}
+      </Link>
+    </div>
+  );
+}
 export function SignInPrompt({ next }: { next: string }) {
   const { t } = useT();
   return (

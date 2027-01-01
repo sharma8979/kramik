@@ -14,6 +14,7 @@ import {
   loadBoard,
   notFound,
   openSlots,
+  payOnlineNow,
   planBoard,
   probeOf,
   quote,
@@ -173,6 +174,7 @@ export class BookingsService {
       now: shop.now.toISOString(),
       quote: held,
       policy: { graceMinutes: rules.graceMinutes, cancellation: rules.cancellation },
+      payment: await payOnlineNow(this.db, h),
       shop: this.shopView(shop),
       eta,
     };

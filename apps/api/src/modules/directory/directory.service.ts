@@ -1,5 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError, notFound, Prisma, publicWait, type Config, type Db } from '@kramik/server';
+import {
+  AppError,
+  flagOn,
+  notFound,
+  Prisma,
+  publicWait,
+  reliabilityOf,
+  type Config,
+  type Db,
+} from '@kramik/server';
 import type {
   BusinessDetail,
   DirectoryQuery,
@@ -9,7 +18,7 @@ import type {
   PolicyRules,
   WeeklyHours,
 } from '@kramik/shared';
-import { DAYS, SOON_MINUTES, TRAVEL } from '@kramik/shared';
+import { DAYS, payRulesOf, SOON_MINUTES, TRAVEL } from '@kramik/shared';
 import { CONFIG, DB } from '../../common/tokens';
 import { serviceViews } from '../provider/service-view';
 
@@ -229,7 +238,7 @@ export class DirectoryService {
       },
     });
     if (!b?.branchs.length) throw notFound('Business');
-    const [extra, rating] = await Promise.all([
+    const [extra, rating, reliability, payable] = await Promise.all([
       this.db.$queryRaw<
         {
           id: string;
@@ -252,6 +261,8 @@ export class DirectoryService {
         _avg: { rating: true },
         _count: true,
       }),
+      reliabilityOf(this.db, id),
+      flagOn(this.db, 'online_payments'),
     ]);
     return {
       id: b.id,
@@ -269,6 +280,7 @@ export class DirectoryService {
         average: rating._avg.rating === null ? null : Math.round(rating._avg.rating * 10) / 10,
         count: rating._count,
       },
+      reliability,
       photos: b.businessPhotos.map((p) => ({ id: p.id, alt: p.alt })),
       branches: b.branchs.map((br) => {
         const x = extra.find((e) => e.id === br.id)!;
@@ -302,6 +314,7 @@ export class DirectoryService {
               s.resource?.status === 'ACTIVE' ? s.resource.resourceServices.map((x) => x.serviceId) : [],
           })),
           policy: { bookingModes: x.modes, graceMinutes, cancellation },
+          payOnline: payable ? payRulesOf(x.rules).online : 'OFF',
           wait: publicWait(
             x.wait,
             { now: x.now, availability: br.availability },

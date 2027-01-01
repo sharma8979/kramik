@@ -22,7 +22,7 @@ import { Services } from '@/components/provider/services';
 import { Team } from '@/components/provider/team';
 import { useT } from '@/components/providers';
 import {
-  Alert,
+  NoAccess,
   Button,
   buttonClass,
   Check,
@@ -156,7 +156,7 @@ function Setup() {
   });
   if (q.isError)
     return q.error instanceof ApiError && q.error.status === 403 ? (
-      <Alert>{t('noAccess')}</Alert>
+      <NoAccess />
     ) : (
       <Failure error={q.error} retry={() => void q.refetch()} />
     );

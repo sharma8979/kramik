@@ -1,9 +1,11 @@
 'use client';
 import type { AttendeeView, InvitationView, ListingView, Me, SessionView } from '@kramik/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ListingCard } from '@/components/listing';
+import { MyData, TimeSavedNote } from '@/components/my-data';
 import { useT } from '@/components/providers';
 import { turnOffPush } from '@/lib/push';
 import { Alert, Badge, Button, Failure, Field, SignInPrompt, Skeleton } from '@/components/ui';
@@ -263,10 +265,15 @@ export default function AccountPage() {
       ) : (
         <>
           <Invitations />
+          <TimeSavedNote />
           <Profile me={me.data} />
           <People />
           <SavedBusinesses />
           <Devices />
+          <MyData me={me.data} />
+          <Link href="/support" className="inline-flex min-h-11 items-center underline underline-offset-4">
+            {t('support')}
+          </Link>
         </>
       )}
     </div>

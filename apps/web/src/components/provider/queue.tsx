@@ -12,6 +12,7 @@ import { pollEvery, useLive } from '@/lib/live';
 import { useT } from '../providers';
 import { Alert, Badge, Button, buttonClass, Failure, Modal, Select, Skeleton } from '../ui';
 import { useBranch } from './branch-frame';
+import { ChargeDialog, type Charged } from './charge';
 import { Entry, useQueueAction } from './entry';
 import { ArrivalCode } from './serve';
 import { WalkInDialog } from './walk-in';
@@ -146,6 +147,7 @@ export function Queue({ branchId }: { branchId: string }) {
   const { can } = useBranch(branchId);
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState(false);
+  const [charge, setCharge] = useState<Charged | null>(null);
   const [staff, setStaff] = useState('');
   const [live, setLive] = useState(false);
   const q = useQuery({
@@ -267,7 +269,13 @@ export function Queue({ branchId }: { branchId: string }) {
           <ul className="divide-y divide-line border-y border-line">
             {shown.map((e) => (
               <li key={e.bookingId}>
-                <Entry e={e} board={board} now={now} first={e === next} />
+                <Entry
+                  e={e}
+                  board={board}
+                  now={now}
+                  first={e === next}
+                  onFinished={can('payments.record') ? setCharge : undefined}
+                />
               </li>
             ))}
           </ul>
@@ -282,6 +290,7 @@ export function Queue({ branchId }: { branchId: string }) {
       <Modal title={t('arrivalCode')} open={code} onClose={() => setCode(false)}>
         <ArrivalCode branchId={branchId} timezone={branch.timezone} />
       </Modal>
+      <ChargeDialog of={charge} onClose={() => setCharge(null)} />
       <WalkInDialog key={String(adding)} board={board} open={adding} onClose={() => setAdding(false)} />
     </div>
   );

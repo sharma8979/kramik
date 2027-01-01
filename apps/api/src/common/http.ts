@@ -4,6 +4,7 @@ import {
   applyDecorators,
   createParamDecorator,
   SetMetadata,
+  StreamableFile,
   UseInterceptors,
   type ArgumentsHost,
   type CallHandler,
@@ -20,6 +21,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { map } from 'rxjs';
 import { z } from 'zod';
+import { requestStats } from './stats';
 
 export interface Principal {
   userId: string;
@@ -129,7 +131,13 @@ export function Contract(o: { body?: z.ZodType; response?: z.ZodType; status?: n
 
 export class EnvelopeInterceptor implements NestInterceptor {
   intercept(_: ExecutionContext, next: CallHandler) {
-    return next.handle().pipe(map((data: unknown) => ({ success: true, data: data ?? null })));
+    return next
+      .handle()
+      .pipe(
+        map((data: unknown) =>
+          data instanceof StreamableFile ? data : { success: true, data: data ?? null },
+        ),
+      );
   }
 }
 
@@ -183,7 +191,9 @@ export const requestContext = (log: Logger) => (req: Request, res: Response, nex
   res.setHeader('X-Request-Id', traceId);
   res.setHeader('Cache-Control', 'no-store');
   const started = performance.now();
-  res.on('finish', () =>
+  res.on('finish', () => {
+    const ms = Math.round(performance.now() - started);
+    requestStats.add(ms, res.statusCode);
     // Route template only: concrete URLs may contain identifiers or search terms.
     log.info(
       {
@@ -191,11 +201,11 @@ export const requestContext = (log: Logger) => (req: Request, res: Response, nex
         method: req.method,
         route: (req.route as { path?: string } | undefined)?.path ?? 'unmatched',
         status: res.statusCode,
-        ms: Math.round(performance.now() - started),
+        ms,
       },
       'request',
-    ),
-  );
+    );
+  });
   next();
 };
 

@@ -3,6 +3,9 @@ export const ERROR_STATUS = {
   MALFORMED_REQUEST: 400,
   UNAUTHENTICATED: 401,
   SESSION_EXPIRED: 401,
+  /** Signed in too long ago for something this important. */
+  SIGN_IN_AGAIN: 403,
+  PAYMENT_REQUIRED: 402,
   FORBIDDEN: 403,
   CSRF_REJECTED: 403,
   NOT_FOUND: 404,

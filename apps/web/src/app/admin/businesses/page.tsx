@@ -1,34 +1,58 @@
 'use client';
-import type { AdminBusinessView, Page } from '@kramik/shared';
+import type { AdminBusinessView, BusinessStatusResult, Page } from '@kramik/shared';
 import { VERIFICATION_STATUSES } from '@kramik/shared/values';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ReasonForm } from '@/components/admin/common';
+import { More, usePages } from '@/components/pages';
 import { FormError, StatusBadge, text } from '@/components/provider/common';
 import { useT } from '@/components/providers';
-import { Badge, Button, Failure, Field, Select, Skeleton, TextArea } from '@/components/ui';
-import { api } from '@/lib/api';
+import { Badge, Button, Check, Failure, Field, Select, Skeleton, TextArea } from '@/components/ui';
 import { useSave } from '@/lib/hooks';
 
+type Open = { id: string; what: 'status' | 'transfer' };
 function Change({ b, done }: { b: AdminBusinessView; done: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const action = b.status === 'SUSPENDED' ? 'REACTIVATE' : 'SUSPEND';
-  const { save, busy, fieldError, formError } = useSave(() => {
+  const [result, setResult] = useState<BusinessStatusResult | null>(null);
+  const finish = () => {
     void qc.invalidateQueries({ queryKey: ['admin-businesses'] });
     done();
+  };
+  const { save, busy, fieldError, formError } = useSave<BusinessStatusResult>((r) => {
+    // The result stays on the screen until it is read, because open bookings need someone to act.
+    if (r.cancelled || r.open) setResult(r);
+    else finish();
   });
+  if (result)
+    return (
+      <div role="status" className="mt-4 space-y-3">
+        <p>{t('suspendResult', { a: result.cancelled, b: result.open })}</p>
+        <Button variant="secondary" onClick={finish}>
+          {t('close')}
+        </Button>
+      </div>
+    );
   return (
     <form
       className="mt-4 max-w-xl space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
+        const f = new FormData(e.currentTarget);
         save(`/admin/businesses/${b.id}/status`, {
           action,
-          reason: text(new FormData(e.currentTarget), 'reason'),
+          reason: text(f, 'reason'),
+          cancelOpen: f.has('cancelOpen'),
         });
       }}
     >
-      {action === 'SUSPEND' && <p className="text-muted-strong">{t('suspendNote')}</p>}
+      {action === 'SUSPEND' && (
+        <>
+          <p className="text-muted-strong">{t('suspendNote')}</p>
+          <Check name="cancelOpen" label={t('suspendCancel')} />
+        </>
+      )}
       <TextArea
         name="reason"
         label={t('reasonAudit')}
@@ -52,18 +76,12 @@ function Change({ b, done }: { b: AdminBusinessView; done: () => void }) {
 export default function BusinessesPage() {
   const { t } = useT();
   const [filter, setFilter] = useState({ q: '', status: '' });
-  const [open, setOpen] = useState<string | null>(null);
-  const q = useInfiniteQuery({
-    queryKey: ['admin-businesses', filter],
-    queryFn: ({ pageParam }) => {
-      const p = new URLSearchParams(Object.entries(filter).filter(([, v]) => v));
-      if (pageParam) p.set('cursor', pageParam);
-      return api<Page<AdminBusinessView>>(`/admin/businesses?${p}`);
-    },
-    initialPageParam: null as string | null,
-    getNextPageParam: (p) => p.nextCursor,
-  });
-  const rows = q.data?.pages.flatMap((p) => p.items);
+  const [open, setOpen] = useState<Open | null>(null);
+  const p = new URLSearchParams(Object.entries(filter).filter(([, v]) => v));
+  const { q, items: rows } = usePages<Page<AdminBusinessView>>(`/admin/businesses?${p}`, [
+    'admin-businesses',
+    filter,
+  ]);
   return (
     <>
       <h1 className="mb-6 text-3xl font-medium tracking-tight">{t('businesses')}</h1>
@@ -117,31 +135,55 @@ export default function BusinessesPage() {
                   </p>
                 </div>
                 <StatusBadge status={b.status} />
-                {(b.status === 'VERIFIED' || b.status === 'SUSPENDED') && open !== b.id && (
+                {(b.status === 'VERIFIED' || b.status === 'SUSPENDED') && open?.id !== b.id && (
                   <Button
                     variant="ghost"
                     aria-label={`${t(b.status === 'VERIFIED' ? 'SUSPEND' : 'REACTIVATE')}: ${b.name}`}
-                    onClick={() => setOpen(b.id)}
+                    onClick={() => setOpen({ id: b.id, what: 'status' })}
                   >
                     {t(b.status === 'VERIFIED' ? 'SUSPEND' : 'REACTIVATE')}
                   </Button>
                 )}
+                {open?.id !== b.id && (
+                  <Button
+                    variant="ghost"
+                    aria-label={`${t('transfer')}: ${b.name}`}
+                    onClick={() => setOpen({ id: b.id, what: 'transfer' })}
+                  >
+                    {t('transfer')}
+                  </Button>
+                )}
               </div>
-              {open === b.id && <Change b={b} done={() => setOpen(null)} />}
+              {open?.id === b.id && open.what === 'status' && <Change b={b} done={() => setOpen(null)} />}
+              {open?.id === b.id && open.what === 'transfer' && (
+                <div className="mt-4">
+                  <ReasonForm
+                    path={`/admin/businesses/${b.id}/transfer`}
+                    note={t('transferNote')}
+                    submit={t('transfer')}
+                    body={(f) => ({ phone: text(f, 'phone') })}
+                    refresh={[['admin-businesses']]}
+                    onClose={() => setOpen(null)}
+                  >
+                    {(fieldError) => (
+                      <Field
+                        name="phone"
+                        label={t('transferTo')}
+                        prefix="+91"
+                        type="tel"
+                        inputMode="numeric"
+                        required
+                        error={fieldError('phone')}
+                      />
+                    )}
+                  </ReasonForm>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {q.hasNextPage && (
-        <Button
-          variant="secondary"
-          className="mt-6"
-          busy={q.isFetchingNextPage}
-          onClick={() => void q.fetchNextPage()}
-        >
-          {t('loadMore')}
-        </Button>
-      )}
+      <More q={q} />
     </>
   );
 }

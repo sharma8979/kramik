@@ -229,9 +229,6 @@ export default function HomePage() {
           </div>
         </section>
       </div>
-      <footer className="border-t border-line bg-surface">
-        <div className="mx-auto max-w-6xl px-4 py-8 text-sm text-muted-strong sm:px-6">{t('footerNote')}</div>
-      </footer>
     </>
   );
 }

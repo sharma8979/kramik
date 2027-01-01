@@ -14,4 +14,5 @@ Object.assign(process.env, {
   OTP_SECRET: 'dev-only-otp-secret-change-me-00000000000',
   STORAGE_DIR: path.join(tmpdir(), 'kramik-test-storage'),
   PIN_SECRET: 'dev-only-pin-secret-change-me-00000000000',
+  PAYMENT_WEBHOOK_SECRET: 'dev-only-payment-webhook-change-me-0000000',
 });

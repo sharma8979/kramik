@@ -8,6 +8,7 @@ import { StatusOf } from '@/components/booking/track';
 import { api, ApiError } from '@/lib/api';
 import { clock, clockRange, dayAndTime } from '@/lib/format';
 import { useSave } from '@/lib/hooks';
+import type { Charged } from './charge';
 import { Finish, Priority, Start } from './serve';
 import { useT } from '../providers';
 import { Alert, Badge, Button, Check, Choice, Failure, Field, Modal, Select, Skeleton } from '../ui';
@@ -17,6 +18,8 @@ interface P {
   board: BoardView;
   now: number;
   onClose: () => void;
+  /** The visit is over, so the money can be taken. */
+  onFinished?: (b: Charged) => void;
 }
 /** The board is loaded again after each action, because one change can move everyone. */
 export function useQueueAction(branchId: string, after?: () => void) {
@@ -27,7 +30,7 @@ export function useQueueAction(branchId: string, after?: () => void) {
     after?.();
   });
 }
-export const useAct = ({ e, board, onClose }: P) => {
+export const useAct = ({ e, board, onClose }: Pick<P, 'e' | 'board' | 'onClose'>) => {
   const save = useQueueAction(board.branch.id, onClose);
   return {
     ...save,
@@ -286,11 +289,11 @@ const TITLES = {
 const BODIES = { more: More, noShow: NoShow, start: Start, finish: Finish };
 
 /** `first`: the large button at the top already calls this customer. */
-export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: boolean }) {
+export function Entry({ e, board, now, first, onFinished }: Omit<P, 'onClose'> & { first: boolean }) {
   const { t, lang, err } = useT();
   const [open, setOpen] = useState<'more' | 'noShow' | 'start' | 'finish' | null>(null);
   const close = () => setOpen(null);
-  const act = useAct({ e, board, now, onClose: close });
+  const act = useAct({ e, board, onClose: close });
   const tz = board.branch.timezone;
   const at = (iso: string) => clock(iso, lang, tz);
   const called = e.status === 'CALLED';
@@ -411,7 +414,7 @@ export function Entry({ e, board, now, first }: Omit<P, 'onClose'> & { first: bo
         </div>
       )}
       <Modal title={t(open ? TITLES[open] : 'actionsFor', { n: e.token })} open={!!open} onClose={close}>
-        {Body && <Body e={e} board={board} now={now} onClose={close} />}
+        {Body && <Body e={e} board={board} now={now} onClose={close} onFinished={onFinished} />}
       </Modal>
     </article>
   );

@@ -22,7 +22,8 @@ it('has complete words for every message in both languages', () => {
 });
 it('does not name a health service on a lock screen or in an SMS', () => {
   for (const type of NOTICE_TYPES) {
-    expect(noticeText(type, 'en', data).body).toContain('Aarogya');
+    // A support request is named by its number everywhere.
+    if (!type.startsWith('CASE_')) expect(noticeText(type, 'en', data).body).toContain('Aarogya');
     const outside = noticeText(type, 'en', data, true);
     expect(outside.title + outside.body).not.toContain('Aarogya');
     expect(outside.body).toContain('KR-7F3K');
