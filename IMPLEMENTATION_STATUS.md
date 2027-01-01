@@ -18,28 +18,28 @@ Updated 1 January 2027. Read this first when resuming.
 
 ## Milestone 0
 
-| Item                                                    | State | Evidence                                                                                                                                                                                                                  |
-| ------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Strict TypeScript monorepo, lint, format                | Done  | Type checks, ESLint and Prettier pass                                                                                                                                                                                     |
-| PostGIS, Redis, schema, migrations, seed                | Done  | Migrations and seed applied to the development and test databases                                                                                                                                                         |
-| Sign-in, sessions, roles, tenant boundary               | Done  | Integration tests pass                                                                                                                                                                                                    |
-| Queue planner and booking lifecycle rules               | Done  | Unit tests pass. Connected to the API in M2                                                                                                                                                                               |
-| Worker, outbox, idempotency                             | Done  | Restart and duplicate-delivery tests pass                                                                                                                                                                                 |
-| Web foundation in English and Hindi                     | Done  | Browser tests pass at five widths                                                                                                                                                                                         |
-| Docker images                                           | Done  | All four build; the stack runs as non-root and passes `pnpm health`; sign-in works through it; the worker delivered an event committed while it was stopped; API and worker refuse to start as production with simulators |
-| CI workflow                                             | Done  | All six jobs passed on GitHub for M3, commit `48c0559`, including every browser test in one run. The runs for M4 and M5 failed in one browser test each. Both were mistakes in the test and are corrected                 |
-| Architecture, decisions, database, API and testing docs | Done  | [docs](docs)                                                                                                                                                                                                              |
+| Item                                                    | State | Evidence                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Strict TypeScript monorepo, lint, format                | Done  | Type checks, ESLint and Prettier pass                                                                                                                                                                                                                           |
+| PostGIS, Redis, schema, migrations, seed                | Done  | Migrations and seed applied to the development and test databases                                                                                                                                                                                               |
+| Sign-in, sessions, roles, tenant boundary               | Done  | Integration tests pass                                                                                                                                                                                                                                          |
+| Queue planner and booking lifecycle rules               | Done  | Unit tests pass. Connected to the API in M2                                                                                                                                                                                                                     |
+| Worker, outbox, idempotency                             | Done  | Restart and duplicate-delivery tests pass                                                                                                                                                                                                                       |
+| Web foundation in English and Hindi                     | Done  | Browser tests pass at five widths                                                                                                                                                                                                                               |
+| Docker images                                           | Done  | All four build; the stack runs as non-root and passes `pnpm health`; sign-in works through it; the worker delivered an event committed while it was stopped; API and worker refuse to start as production with simulators                                       |
+| CI workflow                                             | Done  | All six jobs passed on GitHub for M3, commit `48c0559`, including every browser test in one run. The runs for M4 and M5 failed in one browser test each, both because of mistakes in the test. For M6, commit `f12b29d`, all 67 browser tests passed in one run |
+| Architecture, decisions, database, API and testing docs | Done  | [docs](docs)                                                                                                                                                                                                                                                    |
 
 ## Milestone 1
 
-| Item                                                   | State             | Evidence                                                                           |
-| ------------------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------- |
-| Directory: search, filters, distance, paging           | Done              | `integration/directory`; browser journeys for search, area and refused location    |
-| Home, explore, category and business pages; favourites | Done              | Browser journeys; overflow and axe checks at five widths in both languages         |
-| Provider registration and branch set-up                | Done              | Registration to submission runs in the browser at phone size                       |
-| Documents, photos, team invitations                    | Done              | `integration/onboarding`; browser upload, download and invitation                  |
-| Admin review, suspension, categories and rules         | Done              | The same browser journey asks for changes, approves, lists and suspends a business |
-| Uploads in containers                                  | Built, not tested | Persistent `uploads` volume. No upload has been made inside a container yet        |
+| Item                                                   | State | Evidence                                                                           |
+| ------------------------------------------------------ | ----- | ---------------------------------------------------------------------------------- |
+| Directory: search, filters, distance, paging           | Done  | `integration/directory`; browser journeys for search, area and refused location    |
+| Home, explore, category and business pages; favourites | Done  | Browser journeys; overflow and axe checks at five widths in both languages         |
+| Provider registration and branch set-up                | Done  | Registration to submission runs in the browser at phone size                       |
+| Documents, photos, team invitations                    | Done  | `integration/onboarding`; browser upload, download and invitation                  |
+| Admin review, suspension, categories and rules         | Done  | The same browser journey asks for changes, approves, lists and suspends a business |
+| Uploads in containers                                  | Done  | Since M6, GitHub stores a document in the finished containers and reads it back    |
 
 ## Milestone 2
 
@@ -119,23 +119,23 @@ Pictures of the main pages are in [SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 ## Milestone 6
 
-| Item                                                            | State                    | Evidence                                                                                                             |
-| --------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| File storage on S3                                              | Done, not with AWS       | `integration/storage` against a local folder and a small S3 server                                                   |
-| Roles, categories and the first administrator without demo data | Done                     | `integration/server`                                                                                                 |
-| Database user with few rights                                   | Done                     | `integration/server`; all integration and browser tests run with it                                                  |
-| Online payment and map provider can be left out on purpose      | Done                     | `unit/config`, `integration/server`                                                                                  |
-| Encrypted backup, restore, comparison                           | Done on local containers | `restore-exercise.sh`, [RECOVERY.md](docs/RECOVERY.md)                                                               |
-| Finished images started together and checked from outside       | Runs with this push      | Job `containers` on GitHub: sign-in, upload, administrator, health of every part, backup                             |
-| Release files from a tag                                        | Written, not run         | [release.yml](.github/workflows/release.yml). It needs a tag, and the first release is a decision for the owner      |
-| Deployment plan, release checklist, pilot checklist             | Written                  | [DEPLOYMENT.md](docs/DEPLOYMENT.md), [RELEASE.md](docs/RELEASE.md), [PILOT.md](docs/PILOT.md). Nothing exists at AWS |
-| Pilot with 5 to 10 shops                                        | Not started              | Needs an SMS provider, a lawyer, a server and willing shops                                                          |
+| Item                                                            | State                    | Evidence                                                                                                                            |
+| --------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| File storage on S3                                              | Done, not with AWS       | `integration/storage` against a local folder and a small S3 server                                                                  |
+| Roles, categories and the first administrator without demo data | Done                     | `integration/server`                                                                                                                |
+| Database user with few rights                                   | Done                     | `integration/server`; all integration and browser tests run with it                                                                 |
+| Online payment and map provider can be left out on purpose      | Done                     | `unit/config`, `integration/server`                                                                                                 |
+| Encrypted backup, restore, comparison                           | Done on local containers | `restore-exercise.sh`, [RECOVERY.md](docs/RECOVERY.md)                                                                              |
+| Finished images started together and checked from outside       | Done on GitHub           | Job `containers`, commit `83ca0da`: no image runs as root, sign-in, upload, administrator, health of every part, backup and restore |
+| Release files from a tag                                        | Written, not run         | [release.yml](.github/workflows/release.yml). It needs a tag, and the first release is a decision for the owner                     |
+| Deployment plan, release checklist, pilot checklist             | Written                  | [DEPLOYMENT.md](docs/DEPLOYMENT.md), [RELEASE.md](docs/RELEASE.md), [PILOT.md](docs/PILOT.md). Nothing exists at AWS                |
+| Pilot with 5 to 10 shops                                        | Not started              | Needs an SMS provider, a lawyer, a server and willing shops                                                                         |
 
 **Tests before this commit**, on the development laptop:
 
 - Unit: 93 of 93 passed. Formatting, lint and types are clean, and `pnpm audit --prod` finds nothing.
-- Integration: a full run passed 201 of 202, with the limited database user and the S3 server. The one that failed was a new test that used up the sign-in limit of the demo administrator. It was corrected and passed with the rest of its file. GitHub repeats the full set.
-- Browser: 6 of the 67 tests with this build, all passed: a guest booking, online payment with a refund, deleting an account, the map, and the layout of the booking pages in both languages. GitHub runs all 67. Its run for Milestone 5 passed 66 of 67; the other one confused the pins 1 and 11 on the map, and its check was made exact.
+- Integration: a full run passed 201 of 202, with the limited database user and the S3 server. The one that failed was a new test that used up the sign-in limit of the demo administrator. It was corrected and passed with the rest of its file. On the laptop a later run passed all 202. On GitHub the full set passed for `f12b29d`, but one test failed for `83ca0da`, which had the same program code. GitHub did not show which one. Two tests that other tests could disturb were corrected, and GitHub now names a failed test.
+- Browser: 6 of the 67 tests with this build, all passed: a guest booking, online payment with a refund, deleting an account, the map, and the layout of the booking pages in both languages. On GitHub all 67 passed in one run.
 
 ## Known gaps
 

@@ -72,17 +72,15 @@ it('without a payment company, online payment cannot be turned on and no message
   try {
     const admin = new Client(app);
     const phone = testPhone();
-    await db.user.create({
+    const { id } = await db.user.create({
       data: { phone, memberships: { create: { roleId: seedId('role:platform_admin') } } },
     });
     await admin.signIn(phone, redis);
-    const before = ((await admin.get('/admin/flags').expect(200)).body as { data: FlagsView }).data
-      .features[0]!;
     await admin.post('/admin/flags/online_payments', { enabled: true, reason: 'Trying it out' }).expect(409);
-    const after = ((await admin.get('/admin/flags').expect(200)).body as { data: FlagsView }).data
-      .features[0]!;
-    expect(after.enabled).toBe(before.enabled);
-    expect(after.simulated).toBe(false);
+    // The tests of payments turn the same switch on, maybe at this moment. So this looks at what this person did.
+    expect(await db.auditEvent.count({ where: { actorId: id, action: 'feature.turned_on' } })).toBe(0);
+    const { features } = ((await admin.get('/admin/flags').expect(200)).body as { data: FlagsView }).data;
+    expect(features[0]!.simulated).toBe(false);
     await new Client(app).post('/webhooks/payment', { id: 'x' }).expect(403);
   } finally {
     await app.close();

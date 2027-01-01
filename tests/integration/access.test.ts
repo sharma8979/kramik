@@ -99,6 +99,8 @@ it('serves categories publicly and marks unapproved ones as not bookable', async
     slug: string;
     bookable: boolean;
   }[];
-  expect(cats).toHaveLength(5);
-  expect(cats.filter((c) => c.bookable).map((c) => c.slug)).toEqual(['salons']);
+  // Another test file may be trying out a category of its own at this moment.
+  const ours = cats.filter((c) => !/^t(est)?-/.test(c.slug));
+  expect(ours).toHaveLength(5);
+  expect(ours.filter((c) => c.bookable).map((c) => c.slug)).toEqual(['salons']);
 });

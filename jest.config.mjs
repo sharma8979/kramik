@@ -14,6 +14,8 @@ const swc = {
 export default {
   // An integration test makes dozens of real requests; on a busy laptop each can take a second.
   testTimeout: 30_000,
+  // On GitHub, a failed test is also named on the page of the run.
+  reporters: ['default', ['github-actions', { silent: false }]],
   projects: [
     {
       displayName: 'unit',
