@@ -10,7 +10,8 @@ export default defineConfig({
   // Generous: a small computer running two browsers and Docker can stand still for seconds. Speed is measured elsewhere.
   expect: { timeout: 20_000 },
   forbidOnly: !!process.env.CI,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // On GitHub, a failed test is also named on the page of the run.
+  reporter: [['list'], ['html', { open: 'never' }], ...(process.env.CI ? [['github'] as const] : [])],
   // Without a limit, one wrong selector waits for the whole test timeout.
   use: {
     baseURL: 'http://localhost:3100',
