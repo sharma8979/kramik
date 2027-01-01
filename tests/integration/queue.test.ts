@@ -392,7 +392,8 @@ describe('estimates', () => {
     data(await pause(true)); // Twice is the same as once.
     expect((await track(waiting!, mine.id)).status).toBe('WAITING');
     const refused = await newcomer!.post('/booking-holds', holdBody(shop, { staffId: first.id }));
-    expect([refused.status, code(refused)]).toEqual([409, 'SLOT_TAKEN']);
+    expect([refused.status, code(refused)]).toEqual([409, 'CONFLICT']);
+    expect(refused.text).toContain('This professional is not available');
     const other = await book(newcomer!, holdBody(shop));
     expect((await board(staff, shop)).entries.find((e) => e.bookingId === other.id)?.resources).toEqual([
       'Pro 2',
@@ -413,7 +414,8 @@ describe('estimates', () => {
     const kept = await book(before!, holdBody(shop));
     data(await staff.patch(`/provider/services/${shop.services.cut}`, { status: 'PAUSED' }));
     const refused = await after!.post('/booking-holds', holdBody(shop));
-    expect([refused.status, code(refused)]).toEqual([409, 'SLOT_TAKEN']);
+    expect([refused.status, code(refused)]).toEqual([409, 'CONFLICT']);
+    expect(refused.text).toContain('no longer offered');
     expect((await track(before!, kept.id)).status).toBe('WAITING');
     data(await staff.patch(`/provider/services/${shop.services.cut}`, { status: 'ACTIVE' }));
     await book(after!, holdBody(shop));

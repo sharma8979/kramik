@@ -28,6 +28,8 @@ it('every route is authenticated unless on the public allow-list', async () => {
     '/auth/otp/verify',
     '/auth/refresh',
     '/auth/logout',
+    // For people who lost their number: a code sent to the new number and the recovery code; see recovery.test.ts.
+    '/auth/recover',
     '/categories',
     '/businesses',
     '/businesses/{id}',
